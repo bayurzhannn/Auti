@@ -1,0 +1,62 @@
+{
+  "toothbrush_take": {
+    "tags": ["щётка", "взять", "рука"],
+    "file": "toothbrush_take.png"
+  },
+  "toothpaste_apply": {
+    "tags": ["паста", "тюбик", "нанести"],
+    "file": "toothpaste_apply.png"
+  },
+  "brush_teeth": {
+    "tags": ["зубы", "чистить", "щётка"],
+    "file": "brush_teeth.png"
+  },
+  "rinse_mouth": {
+    "tags": ["рот", "прополоскать", "вода", "стакан"],
+    "file": "rinse_mouth.png"
+  },
+  "wipe_face": {
+    "tags": ["полотенце", "вытереть", "лицо"],
+    "file": "wipe_face.png"
+  },
+  "tap_open": {
+    "tags": ["кран", "открыть", "вода"],
+    "file": "tap_open.png"
+  },
+  "tap_close": {
+    "tags": ["кран", "закрыть", "выключить"],
+    "file": "tap_close.png"
+  },
+  "wash_hands": {
+    "tags": ["руки", "мыть", "мыло"],
+    "file": "wash_hands.png"
+  },
+  "backpack_open": {
+    "tags": ["рюкзак", "открыть", "молния"],
+    "file": "backpack_open.png"
+  },
+  "book_put": {
+    "tags": ["книга", "положить", "рюкзак"],
+    "file": "book_put.png"
+  },
+  "pencilcase_put": {
+    "tags": ["пенал", "карандаши", "положить"],
+    "file": "pencilcase_put.png"
+  },
+  "backpack_close": {
+    "tags": ["рюкзак", "закрыть", "молния"],
+    "file": "backpack_close.png"
+  },
+  "shoes_put": {
+    "tags": ["ботинки", "обуть", "нога"],
+    "file": "shoes_put.png"
+  },
+  "jacket_put": {
+    "tags": ["куртка", "надеть", "рукав"],
+    "file": "jacket_put.png"
+  },
+  "toy_take": {
+    "tags": ["игрушка", "взять", "убрать"],
+    "file": "toy_take.png"
+  }
+}
