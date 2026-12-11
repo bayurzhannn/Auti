@@ -1,154 +1,315 @@
-"""NeuroStep — генерация шагов через LLM (без GPU/SDXL)."""
+"""NeuroStep — разбивка задачи на шаги через LLM.
+
+Каждый шаг содержит:
+    text      — что читает и слышит ребёнок (≤ 6 слов, одно действие);
+    hint      — подсказка родителю (как помочь, что подготовить);
+    scene     — точное описание картинки на английском для генератора;
+    scene_ru  — то же описание по-русски, чтобы родитель видел, что будет нарисовано;
+    emoji     — значок шага.
+
+Порядок провайдеров: Groq → Hugging Face → Pollinations (бесплатно, без ключа) →
+готовые шаблоны. Поэтому приложение не ломается, если какой-то сервис недоступен.
+"""
+from __future__ import annotations
+
 import json
 import os
 import re
+import urllib.request
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+import templates
+
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 
-# local — модель работает локально (требует GPU).
-# api   — через Hugging Face Inference Providers (нужен HF_TOKEN).
-# groq  — через Groq API (бесплатно, нужен GROQ_API_KEY).
-LLM_BACKEND = os.getenv("LLM_BACKEND", "groq")
-LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
-LIBRARY = BASE_DIR / os.getenv("LIBRARY_DIR", "library")
+GROQ_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+HF_LLM_MODEL = os.getenv("HF_LLM_MODEL", "Qwen/Qwen2.5-72B-Instruct")
+MIN_STEPS, MAX_STEPS = 4, 8
+MAX_WORDS = 6
 
-SYSTEM_PROMPT = """Ты помогаешь ребёнку с расстройством аутистического спектра выполнить бытовую задачу.
-Разбей задачу на 5–8 шагов. Верни ТОЛЬКО JSON без пояснений:
-{"steps": [{"text": "...", "tags": ["...", "..."]}]}
-Правила для "text" (читает ребёнок):
-- на русском, повелительное наклонение, одно физическое действие, не больше 6 слов;
-- конкретно и буквально, без метафор.
-Правила для "tags" (для поиска картинки):
-- 2–4 ключевых слова по-русски, существительные и глаголы;
-- называй главный предмет и действие (например: ["щётка", "взять"] или ["вода", "кран", "открыть"]).
-Последний шаг — результат задачи (задача выполнена)."""
+# Слова, которые делают инструкцию размытой для ребёнка с РАС.
+VAGUE_WORDS = [
+    "немного", "аккуратно", "осторожно", "как обычно", "хорошо", "правильно",
+    "нужно", "надо", "попробуй", "постарайся", "можно", "потом", "быстро",
+    "медленно", "чуть-чуть", "как следует", "нормально", "приведи в порядок",
+]
 
 
-# ---------- 1. Разбивка задачи на шаги ----------
-def _parse_steps(raw: str) -> list[dict]:
-    m = re.search(r"\{.*\}", raw, re.S)
-    if not m:
-        raise ValueError("LLM не вернула JSON")
-    steps = json.loads(m.group(0))["steps"]
-    steps = [
-        {"text": s["text"].strip(), "tags": [t.strip() for t in s.get("tags", [])]}
-        for s in steps
-        if s.get("text") and s.get("tags")
-    ]
-    if len(steps) < 5:
-        raise ValueError(f"Получено {len(steps)} шагов вместо 5–8")
-    return steps[:8]
+class LLMUnavailable(RuntimeError):
+    """Ни один провайдер LLM не ответил."""
 
 
-_llm = None
+# ───────────────────────────── промпт ─────────────────────────────
+def _example() -> str:
+    tpl = templates.TEMPLATES[1]  # «Помыть руки» — эталон детализации
+    ex = {
+        "title": tpl["title"], "emoji": tpl["emoji"], "setting": tpl["setting"],
+        "materials": tpl["materials"],
+        "steps": [{k: s[k] for k in ("text", "hint", "scene", "scene_ru", "emoji")}
+                  for s in tpl["steps"][:4]],
+    }
+    return json.dumps(ex, ensure_ascii=False, indent=1)
 
 
-def _get_llm():
-    global _llm
-    if _llm is None:
-        import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+SYSTEM_PROMPT = f"""Ты — специалист по визуальным расписаниям для детей с расстройством аутистического спектра (РАС).
+Родитель называет бытовую задачу. Ты разбиваешь её на {MIN_STEPS}–{MAX_STEPS} шагов.
+Верни ТОЛЬКО JSON такого вида, без пояснений и без markdown:
+{{"title": "...", "emoji": "...", "setting": "...", "materials": ["..."], "steps": [{{"text": "...", "hint": "...", "scene": "...", "scene_ru": "...", "emoji": "..."}}]}}
 
-        tok = AutoTokenizer.from_pretrained(LLM_MODEL)
-        quant = {} if "bnb-4bit" in LLM_MODEL else {"quantization_config": BitsAndBytesConfig(
-            load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16)}
-        model = AutoModelForCausalLM.from_pretrained(LLM_MODEL, device_map="cuda", **quant)
-        _llm = (tok, model)
-    return _llm
+ПРАВИЛА ДЛЯ "text" (это читает и слышит ребёнок):
+- по-русски, повелительное наклонение, начинается с глагола: «Возьми», «Открой», «Положи»;
+- ровно одно физическое действие, не больше {MAX_WORDS} слов;
+- называй конкретный предмет и, если родитель указал, его цвет: «Возьми синюю щётку»;
+- запрещены слова: {", ".join(VAGUE_WORDS)};
+- без метафор, шуток, вопросов и отрицаний («не трогай» → «Положи руки на колени»);
+- последний шаг — тоже действие, которое завершает задачу.
+
+ПРАВИЛА ДЛЯ "scene" (описание картинки для генератора, по-английски, 20–45 слов):
+- один застывший момент этого шага: КТО (a child's hand / a 7-year-old child), ЧТО делает, С ЧЕМ, ГДЕ;
+- обязательно цвет и форма главного предмета; учитывай детали родителя (цвет щётки, форма раковины);
+- видно результат действия: течёт вода, паста на щётке, молния закрыта;
+- для действий руками — "close-up" или "first-person view of a child's hands"; для действий телом — весь ребёнок;
+- никаких абстракций ("doing the task", "getting ready"), никаких букв и надписей.
+
+"scene_ru" — то же описание одной фразой по-русски для родителя.
+"hint" — 0–1 короткая фраза родителю: как подготовить место или помочь. Можно пустую строку.
+"setting" — по-английски, одна строка: общее место всех шагов (комната, мебель, цвета), чтобы картинки были в одном стиле.
+"materials" — что подготовить заранее (по-русски, 1–6 пунктов).
+"emoji" — один подходящий эмодзи.
+
+ПРИМЕР хорошего ответа (сокращён до 4 шагов):
+{_example()}
+"""
+
+STEP_PROMPT = """Ты помогаешь составить визуальную инструкцию для ребёнка с РАС.
+Дан текст шага, общее место действия и детали от родителя.
+Верни ТОЛЬКО JSON: {"text": "...", "hint": "", "scene": "...", "scene_ru": "...", "emoji": "..."}
+"text" оставь как есть, если он уже повелительный, ≤6 слов и без размытых слов; иначе исправь.
+"scene" — по-английски, 20–45 слов, один момент: кто, что делает, с чем (цвет, форма), где, виден результат.
+"scene_ru" — то же по-русски одной фразой."""
 
 
-def _chat_local(messages: list[dict], sample: bool) -> str:
-    tok, model = _get_llm()
-    ids = tok.apply_chat_template(messages, add_generation_prompt=True,
-                                  return_tensors="pt", return_dict=True).to(model.device)
-    out = model.generate(**ids, max_new_tokens=700, do_sample=sample,
-                         **({"temperature": 0.7} if sample else {}))
-    return tok.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True)
-
-
-def _chat_api(messages: list[dict], sample: bool) -> str:
-    from huggingface_hub import InferenceClient
-
-    token = os.getenv("HF_TOKEN")
-    if not token:
-        raise EnvironmentError("HF_TOKEN не найден в .env")
-    resp = InferenceClient(api_key=token).chat_completion(
-        model=LLM_MODEL, messages=messages, max_tokens=700,
-        temperature=0.7 if sample else 0.0)
-    return resp.choices[0].message.content
-
-
-def _chat_groq(messages: list[dict], sample: bool) -> str:
-    import urllib.request
-    token = os.getenv("GROQ_API_KEY")
-    if not token:
-        raise EnvironmentError(
-            "GROQ_API_KEY не найден в .env. "
-            "Получите бесплатный ключ: https://console.groq.com/keys")
-    body = json.dumps({
-        "model": LLM_MODEL,
-        "messages": messages,
-        "max_tokens": 700,
-        "temperature": 0.7 if sample else 0.0,
-    }).encode()
+# ───────────────────────────── провайдеры ─────────────────────────────
+def _post_json(url: str, body: dict, headers: dict, timeout: int = 45) -> dict:
     req = urllib.request.Request(
-        "https://api.groq.com/openai/v1/chat/completions",
-        data=body,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-            "User-Agent": "NeuroStep/1.0 (compatible; Python/3.x)",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=30) as r:
-        data = json.loads(r.read())
+        url, data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": "NeuroStep/2.0", **headers})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def _openai_chat(url: str, key: str | None, model: str, messages: list[dict],
+                 temperature: float, json_mode: bool = True) -> str:
+    body = {"model": model, "messages": messages, "max_tokens": 1800,
+            "temperature": temperature}
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    data = _post_json(url, body, headers)
     return data["choices"][0]["message"]["content"]
 
 
-def split_task(task: str, details: str = "") -> list[dict]:
-    if LLM_BACKEND == "groq":
-        chat = _chat_groq
-    elif LLM_BACKEND == "api":
-        chat = _chat_api
-    else:
-        chat = _chat_local
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"Задача: {task}\nДетали: {details or 'нет'}"},
-    ]
-    last_err = None
-    for attempt in range(2):
+def _providers() -> list[tuple[str, callable]]:
+    out = []
+    if os.getenv("GROQ_API_KEY"):
+        out.append(("Groq", lambda m, t: _openai_chat(
+            "https://api.groq.com/openai/v1/chat/completions",
+            os.getenv("GROQ_API_KEY"), GROQ_MODEL, m, t)))
+    if os.getenv("HF_TOKEN"):
+        out.append(("Hugging Face", lambda m, t: _openai_chat(
+            "https://router.huggingface.co/v1/chat/completions",
+            os.getenv("HF_TOKEN"), HF_LLM_MODEL, m, t, json_mode=False)))
+    if os.getenv("DISABLE_FREE_LLM", "").lower() not in ("1", "true", "yes"):
+        out.append(("Pollinations", lambda m, t: _openai_chat(
+            "https://text.pollinations.ai/openai", os.getenv("POLLINATIONS_TOKEN"),
+            "openai", m, t, json_mode=False)))
+    return out
+
+
+def _chat(messages: list[dict], temperature: float = 0.3) -> tuple[str, str]:
+    errors = []
+    for name, fn in _providers():
         try:
-            return _parse_steps(chat(messages, sample=attempt > 0))
-        except (ValueError, KeyError, json.JSONDecodeError) as e:
-            last_err = e
-    raise RuntimeError(f"Не удалось получить шаги: {last_err}")
+            return fn(messages, temperature), name
+        except Exception as e:  # сеть, лимит, неверный ключ
+            errors.append(f"{name}: {e}")
+    raise LLMUnavailable("; ".join(errors) or "нет настроенных провайдеров")
 
 
-# ---------- 2. Библиотека квестов ----------
-def slug(task: str) -> str:
-    s = re.sub(r"[^\w\s-]", "", task.lower()).strip()
-    return re.sub(r"\s+", "_", s)[:40] or "task"
+# ───────────────────────────── разбор и проверка ─────────────────────────────
+def _extract_json(raw: str) -> dict:
+    raw = re.sub(r"```(?:json)?", "", raw)
+    m = re.search(r"\{.*\}", raw, re.S)
+    if not m:
+        raise ValueError("LLM не вернула JSON")
+    return json.loads(m.group(0))
 
 
-def save_task(task: str, steps: list[dict]) -> Path:
-    d = LIBRARY / slug(task)
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "steps.json").write_text(
-        json.dumps({"task": task, "steps": steps}, ensure_ascii=False, indent=2),
-        encoding="utf-8")
-    return d
+def _clean_step(s: dict) -> dict | None:
+    text = re.sub(r"\s+", " ", str(s.get("text", ""))).strip().rstrip(".")
+    if not text:
+        return None
+    text = text[0].upper() + text[1:]
+    tags = [str(t).strip() for t in s.get("tags", []) if str(t).strip()]
+    return {
+        "text": text,
+        "hint": str(s.get("hint", "") or "").strip(),
+        "scene": str(s.get("scene", "") or "").strip(),
+        "scene_ru": str(s.get("scene_ru", "") or "").strip(),
+        "emoji": str(s.get("emoji", "") or "").strip()[:4],
+        "tags": tags,
+    }
 
 
-def list_tasks() -> list[Path]:
-    return sorted(p for p in LIBRARY.glob("*") if (p / "steps.json").exists()) if LIBRARY.exists() else []
+def _parse_steps(raw: str) -> list[dict]:
+    """Совместимость со старым форматом: {"steps": [{"text", "tags"}]}."""
+    data = _extract_json(raw)
+    steps = []
+    for s in data["steps"]:
+        if not s.get("text") or not (s.get("tags") or s.get("scene")):
+            continue
+        st = _clean_step(s)
+        if st:
+            steps.append(st)
+    if len(steps) < 5:
+        raise ValueError(f"Получено {len(steps)} шагов вместо 5–8")
+    return steps[:MAX_STEPS]
 
 
-def load_task(d: Path) -> tuple[str, list[dict]]:
-    data = json.loads((d / "steps.json").read_text(encoding="utf-8"))
-    steps = [{"text": s["text"], "tags": s.get("tags", [])} for s in data["steps"]]
-    return data["task"], steps
+def parse_quest(raw: str) -> dict:
+    data = _extract_json(raw)
+    steps = [st for st in (_clean_step(s) for s in data.get("steps", [])) if st]
+    if len(steps) < MIN_STEPS:
+        raise ValueError(f"Получено {len(steps)} шагов, нужно минимум {MIN_STEPS}")
+    return {
+        "title": str(data.get("title", "")).strip(),
+        "emoji": str(data.get("emoji", "") or "⭐").strip()[:4],
+        "setting": str(data.get("setting", "") or "").strip(),
+        "materials": [str(m).strip() for m in data.get("materials", []) if str(m).strip()][:6],
+        "steps": steps[:MAX_STEPS],
+    }
+
+
+def step_problems(text: str) -> list[str]:
+    """Что не так с текстом шага с точки зрения понятности для ребёнка."""
+    problems = []
+    low = text.lower()
+    words = re.findall(r"[\w-]+", low)
+    if len(words) > MAX_WORDS:
+        problems.append(f"больше {MAX_WORDS} слов")
+    for w in VAGUE_WORDS:
+        if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", low):
+            problems.append(f"размытое слово «{w}»")
+    if words and words[0] in ("не", "нельзя"):
+        problems.append("начинается с запрета")
+    if "?" in text:
+        problems.append("вопрос вместо действия")
+    if re.search(r"\sи\s.+\sи\s", low) or low.count(",") >= 1:
+        problems.append("похоже на несколько действий")
+    return problems
+
+
+def quest_problems(quest: dict) -> list[str]:
+    out = []
+    for i, s in enumerate(quest["steps"], 1):
+        for p in step_problems(s["text"]):
+            out.append(f"шаг {i} «{s['text']}»: {p}")
+        if len(s.get("scene", "").split()) < 8:
+            out.append(f"шаг {i}: описание картинки слишком короткое")
+    return out
+
+
+# ───────────────────────────── публичные функции ─────────────────────────────
+def _child_line(child: dict | None) -> str:
+    if not child:
+        return ""
+    parts = []
+    if child.get("age"):
+        parts.append(f"возраст {child['age']} лет")
+    if child.get("gender") in ("мальчик", "девочка"):
+        parts.append(child["gender"])
+    return ("Ребёнок: " + ", ".join(parts) + ". На картинках рисуй именно такого ребёнка.\n") if parts else ""
+
+
+def generate_quest(task: str, details: str = "", child: dict | None = None,
+                   n_steps: int | None = None) -> dict:
+    """Главная функция: задача → квест. Не бросает исключения при недоступном LLM,
+    если есть подходящий шаблон."""
+    user = (f"Задача: {task}\n"
+            f"Детали от родителя (учти их в тексте и картинках): {details or 'нет'}\n"
+            f"{_child_line(child)}"
+            + (f"Количество шагов: ровно {n_steps}.\n" if n_steps else ""))
+    messages = [{"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user}]
+    try:
+        quest, provider, last_err = None, None, None
+        for attempt in range(2):
+            raw, provider = _chat(messages, temperature=0.3 + 0.3 * attempt)
+            try:
+                quest = parse_quest(raw)
+                break
+            except (ValueError, KeyError, json.JSONDecodeError) as e:
+                last_err = e
+        if quest is None:
+            raise ValueError(f"Модель вернула непонятный ответ: {last_err}")
+
+        # Один раунд исправления, если текст размытый или картинки описаны бедно.
+        problems = quest_problems(quest)
+        if problems:
+            messages += [{"role": "assistant", "content": raw},
+                         {"role": "user", "content":
+                          "Исправь эти нарушения правил и верни весь JSON заново:\n- "
+                          + "\n- ".join(problems)}]
+            try:
+                fixed = parse_quest(_chat(messages, temperature=0.2)[0])
+                if len(quest_problems(fixed)) < len(problems):
+                    quest = fixed
+            except Exception:
+                pass
+
+        quest["title"] = quest["title"] or task.strip().capitalize()
+        quest["source"] = provider
+        return _finalize(quest)
+    except LLMUnavailable:
+        tpl = templates.find_template(task)
+        if tpl:
+            q = templates.as_quest(tpl)
+            q["source"] = "template"
+            return _finalize(q)
+        raise LLMUnavailable(
+            "Сервис генерации шагов сейчас недоступен. Добавьте GROQ_API_KEY в настройки "
+            "(бесплатно на console.groq.com) или выберите готовый квест из примеров.")
+
+
+def describe_step(text: str, setting: str = "", details: str = "") -> dict:
+    """Описать картинку для одного шага (после правки текста родителем)."""
+    try:
+        raw, _ = _chat([
+            {"role": "system", "content": STEP_PROMPT},
+            {"role": "user", "content":
+             f"Текст шага: {text}\nМесто: {setting or 'дом'}\nДетали: {details or 'нет'}"},
+        ], temperature=0.2)
+        s = _clean_step(_extract_json(raw))
+        if s and len(s["scene"].split()) >= 6:
+            return s
+    except Exception:
+        pass
+    from image_gen import legacy_scene
+    return {"text": text, "hint": "", "scene": legacy_scene(text, []),
+            "scene_ru": "", "emoji": "", "tags": []}
+
+
+def _finalize(quest: dict) -> dict:
+    for s in quest["steps"]:
+        s.setdefault("hint", "")
+        s.setdefault("emoji", "")
+        s.setdefault("tags", [])
+    return quest
+
+
+def split_task(task: str, details: str = "") -> list[dict]:
+    """Старый интерфейс: только список шагов."""
+    return generate_quest(task, details)["steps"]

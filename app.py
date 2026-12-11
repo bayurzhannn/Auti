@@ -1,523 +1,531 @@
-﻿"""NeuroStep MVP — visual quest app for children with ASD."""
+﻿"""NeuroStep — пошаговые визуальные квесты для детей с РАС.
+
+Два режима:
+  • ребёнок  — выбирает квест по картинке и проходит шаги по одному;
+  • взрослый — создаёт квест, проверяет текст и картинки, управляет библиотекой.
+"""
+from __future__ import annotations
+
 import concurrent.futures
-import time
+import html
+import os
+import uuid
 
 import streamlit as st
 
-import generator as g
-from matcher import match_illustration
-from tts import speak_step
+# Секреты Streamlit Cloud → переменные окружения (до импорта модулей с ключами).
+try:
+    for _k, _v in st.secrets.items():
+        if isinstance(_v, str):
+            os.environ.setdefault(_k, _v)
+except Exception:
+    pass
 
-st.set_page_config(
-    page_title="NeuroStep",
-    page_icon="🧩",
-    layout="centered",
-    initial_sidebar_state="collapsed",
-)
+import generator as g  # noqa: E402
+import image_gen  # noqa: E402
+import library as lib  # noqa: E402
+import templates  # noqa: E402
+from tts import VOICES, speak_step  # noqa: E402
 
-# ── Global CSS ──────────────────────────────────────────────────────────────
+st.set_page_config(page_title="NeuroStep", page_icon="🧩", layout="centered",
+                   initial_sidebar_state="collapsed")
+
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
-
-html, body, [class*="css"] {
-    font-family: 'Nunito', sans-serif !important;
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap');
+html, body, [class*="css"], .stMarkdown, button, input, textarea { font-family: 'Nunito', sans-serif !important; }
+.stApp { background: #f6f5fb; }
+.block-container { max-width: 720px !important; padding-top: 1.2rem !important; padding-bottom: 4rem !important; }
+#MainMenu, footer, header { visibility: hidden; }
+div.stButton > button { font-weight: 800; border-radius: 16px; min-height: 48px; font-size: 17px; }
+div.stButton > button[kind="primary"] { background: #5b4fc4; border: none; }
+div.stButton > button[kind="primary"]:hover { background: #4a3fb0; }
+.ns-title { text-align:center; font-size: 34px; font-weight: 900; color:#3b2f8f; margin: 0; }
+.ns-sub { text-align:center; font-size: 17px; color:#6b6790; margin: 2px 0 18px; }
+.ns-h { font-size: 13px; font-weight: 800; color:#8a86a8; letter-spacing: 1.4px; text-transform: uppercase; margin: 18px 0 8px; }
+.ns-step-label { text-align:center; font-weight:800; color:#5b4fc4; font-size:16px; }
+.ns-step-text { text-align:center; font-size: clamp(28px, 7vw, 40px); font-weight: 900; color:#2d2366; line-height:1.2; margin: 14px 0 14px; }
+.ns-dots { display:flex; justify-content:center; gap:10px; margin: 10px 0 6px; flex-wrap: wrap; }
+.ns-dot { width:14px; height:14px; border-radius:50%; background:#dcd9ee; }
+.ns-dot.done { background:#9b92e0; } .ns-dot.now { background:#5b4fc4; outline: 3px solid #c9c3f3; }
+.ns-then { display:flex; align-items:center; gap:10px; background:#fff; border-radius:16px; padding:10px 14px;
+           border: 2px dashed #d6d2ef; color:#6b6790; font-size:17px; margin-top: 8px; }
+.ns-then b { color:#3b2f8f; }
+.ns-finale { text-align:center; padding: 24px 8px; }
+.ns-finale .big { font-size: 84px; } .ns-finale .t { font-size: 42px; font-weight: 900; color:#3b2f8f; }
+.ns-warn { color:#a15c00; font-size: 14px; }
+.ns-muted { color:#7d7a99; font-size: 14px; }
+[data-testid="stImage"] img { border-radius: 20px; }
+@media (max-width: 640px) {
+  .block-container { padding-left: 0.8rem !important; padding-right: 0.8rem !important; }
+  .ns-title { font-size: 28px; }
 }
-
-/* Page background */
-.stApp {
-    background: linear-gradient(135deg, #667eea22 0%, #764ba222 50%, #f093fb11 100%);
-    min-height: 100vh;
-}
-
-/* Main container */
-.block-container {
-    max-width: 680px !important;
-    padding-top: 1.5rem !important;
-    padding-bottom: 3rem !important;
-}
-
-/* Hide default streamlit chrome */
-#MainMenu, footer, header {visibility: hidden;}
-
-/* ── Buttons ── */
-div.stButton > button {
-    font-family: 'Nunito', sans-serif !important;
-    font-weight: 800;
-    font-size: 20px;
-    padding: 14px 24px;
-    border-radius: 20px;
-    border: none;
-    width: 100%;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-    cursor: pointer;
-}
-div.stButton > button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(0,0,0,0.15);
-}
-div.stButton > button:active { transform: translateY(0); }
-
-/* Primary action button */
-div[data-testid="stButton"]:has(button[kind="primary"]) > button,
-div.stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #667eea, #764ba2);
-    color: white;
-}
-
-/* ── Cards ── */
-.ns-card {
-    background: white;
-    border-radius: 24px;
-    padding: 28px;
-    margin: 12px 0;
-    box-shadow: 0 4px 20px rgba(102,126,234,0.12);
-    border: 2px solid rgba(102,126,234,0.08);
-}
-
-/* ── Home screen ── */
-.ns-logo {
-    text-align: center;
-    font-size: 56px;
-    margin: 8px 0 4px;
-    line-height: 1;
-}
-.ns-title {
-    text-align: center;
-    font-size: 36px;
-    font-weight: 900;
-    background: linear-gradient(135deg, #667eea, #764ba2);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin: 0 0 4px;
-}
-.ns-subtitle {
-    text-align: center;
-    font-size: 17px;
-    color: #888;
-    margin: 0 0 24px;
-}
-
-/* Saved quest button */
-.ns-quest-btn button {
-    background: linear-gradient(135deg, #f093fb22, #f5576c11) !important;
-    border: 2px solid #f093fb66 !important;
-    color: #5a3fa0 !important;
-    text-align: left !important;
-    font-size: 18px !important;
-}
-.ns-quest-btn button:hover {
-    background: linear-gradient(135deg, #f093fb44, #f5576c22) !important;
-    border-color: #f093fb !important;
-}
-
-/* New quest form */
-.ns-form-card {
-    background: white;
-    border-radius: 24px;
-    padding: 24px;
-    box-shadow: 0 4px 20px rgba(102,126,234,0.10);
-}
-.stTextInput input {
-    border-radius: 14px !important;
-    border: 2px solid #e0e0e0 !important;
-    font-size: 17px !important;
-    padding: 12px 16px !important;
-    font-family: 'Nunito', sans-serif !important;
-    transition: border-color 0.2s;
-}
-.stTextInput input:focus {
-    border-color: #667eea !important;
-    box-shadow: 0 0 0 3px rgba(102,126,234,0.15) !important;
-}
-
-/* ── Player screen ── */
-.ns-step-label {
-    font-size: 15px;
-    font-weight: 700;
-    color: #667eea;
-    text-align: center;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    margin-bottom: 4px;
-}
-.ns-step-text {
-    font-size: 36px;
-    font-weight: 900;
-    text-align: center;
-    color: #2d1b69;
-    line-height: 1.25;
-    margin: 16px 0 20px;
-}
-.ns-img-wrap {
-    display: flex;
-    justify-content: center;
-    margin: 12px 0;
-}
-.ns-img-wrap img {
-    border-radius: 24px;
-    box-shadow: 0 8px 32px rgba(102,126,234,0.18);
-    max-height: 320px;
-    object-fit: cover;
-}
-
-/* Progress dots */
-.ns-dots {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-    margin: 16px 0 8px;
-}
-.ns-dot {
-    width: 10px; height: 10px;
-    border-radius: 50%;
-    background: #e0e0f0;
-}
-.ns-dot.active { background: #667eea; transform: scale(1.3); }
-.ns-dot.done   { background: #a78bfa; }
-
-/* Done button */
-.ns-done-btn button {
-    background: linear-gradient(135deg, #43e97b, #38f9d7) !important;
-    color: #1a4a3a !important;
-    font-size: 24px !important;
-    padding: 18px !important;
-    border-radius: 24px !important;
-}
-
-/* Audio button */
-.ns-audio-btn button {
-    background: linear-gradient(135deg, #667eea, #764ba2) !important;
-    color: white !important;
-    font-size: 18px !important;
-    border-radius: 20px !important;
-}
-
-/* Back button */
-.ns-back-btn button {
-    background: #f5f5ff !important;
-    color: #667eea !important;
-    border: 2px solid #e0e0ff !important;
-    font-size: 17px !important;
-}
-
-/* ── Finale ── */
-.ns-finale {
-    text-align: center;
-    padding: 32px 16px;
-}
-.ns-finale-emoji { font-size: 80px; margin-bottom: 8px; }
-.ns-finale-title {
-    font-size: 40px;
-    font-weight: 900;
-    background: linear-gradient(135deg, #f093fb, #f5576c);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin: 8px 0;
-}
-.ns-finale-sub { font-size: 20px; color: #888; margin: 4px 0 24px; }
-
-/* Section headers */
-.ns-section {
-    font-size: 13px;
-    font-weight: 800;
-    color: #aaa;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-    margin: 20px 0 10px;
-}
-
-/* Spinner override */
-.stSpinner > div { border-top-color: #667eea !important; }
 </style>
 """, unsafe_allow_html=True)
 
 ss = st.session_state
+ss.setdefault("screen", "home")
+SETTINGS = lib.load_settings()
+
+
+def go(screen: str) -> None:
+    ss.screen = screen
+    st.rerun()
+
 
 @st.cache_resource
-def _get_executor():
+def _executor():
     return concurrent.futures.ThreadPoolExecutor(max_workers=4)
-if "screen" not in ss:
-    ss.screen = "home"
 
 
-def _dots_html(total: int, current: int) -> str:
-    dots = []
-    for i in range(total):
-        if i < current:
-            dots.append('<div class="ns-dot done"></div>')
-        elif i == current:
-            dots.append('<div class="ns-dot active"></div>')
-        else:
-            dots.append('<div class="ns-dot"></div>')
-    return f'<div class="ns-dots">{"".join(dots)}</div>'
+# ───────────────────────────── картинки ─────────────────────────────
+def style_text() -> str:
+    return image_gen.STYLES.get(SETTINGS.get("image_style"), image_gen.STYLE)
 
 
-def _get_image(step: dict) -> str:
-    """Return image path: generated > matched > placeholder."""
-    tags = step.get("tags", [])
-    text = step.get("text", "")
-    # Try generated image first (if token available)
-    try:
-        from image_gen import generate_step_image
-        gen = generate_step_image(text, tags)
-        if gen:
-            return str(gen)
-    except Exception:
-        pass
-    return str(match_illustration(tags))
+def step_image(quest: dict, i: int) -> str:
+    """Путь к картинке шага: сохранённая → сгенерированная → карточка с текстом."""
+    s = quest["steps"][i]
+    p = s.get("image_path")
+    if p and os.path.exists(p):
+        return p
+    return str(image_gen.make_card(s["text"], i + 1))
 
 
-# ── HOME ──────────────────────────────────────────────────────────────────────
+def _gen_one(quest: dict, s: dict) -> str:
+    seed = quest.get("seed", 0) + 1000 * s.get("variant", 0)
+    p = image_gen.generate_step_image(s, setting=quest.get("setting", ""), seed=seed,
+                                      style=style_text())
+    return str(p) if p else ""
+
+
+def generate_missing_images(quest: dict, force: bool = False) -> int:
+    """Нарисовать картинки для шагов без картинки. Возвращает число неудач."""
+    todo = [s for s in quest["steps"] if force or not s.get("image_path")]
+    if not todo:
+        return 0
+    bar = st.progress(0.0, text=f"Рисую картинки: 0 из {len(todo)}")
+    futures = {_executor().submit(_gen_one, quest, s): s for s in todo}
+    failed = 0
+    for n, f in enumerate(concurrent.futures.as_completed(futures), 1):
+        s = futures[f]
+        try:
+            s["image_path"] = f.result()
+        except Exception:
+            s["image_path"] = ""
+        failed += not s["image_path"]
+        bar.progress(n / len(todo), text=f"Рисую картинки: {n} из {len(todo)}")
+    bar.empty()
+    return failed
+
+
+# ───────────────────────────── общие элементы ─────────────────────────────
+def dots(total: int, cur: int) -> str:
+    cls = lambda i: "done" if i < cur else ("now" if i == cur else "")  # noqa: E731
+    return '<div class="ns-dots">' + "".join(
+        f'<div class="ns-dot {cls(i)}"></div>' for i in range(total)) + "</div>"
+
+
+def child_name() -> str:
+    return (SETTINGS.get("child_name") or "").strip()
+
+
+def new_draft(quest: dict, task: str = "", details: str = "") -> dict:
+    q = dict(quest)
+    q["task"] = task or q.get("title", "")
+    q["details"] = details
+    q.setdefault("seed", image_gen.seed_for(q["title"]))
+    q["steps"] = [dict(s, uid=s.get("uid") or uuid.uuid4().hex[:8]) for s in q["steps"]]
+    return q
+
+
+# ═════════════════════════════ РЕБЁНОК ═════════════════════════════
 def screen_home():
-    st.markdown('<div class="ns-logo">🧩</div>', unsafe_allow_html=True)
-    st.markdown('<div class="ns-title">NeuroStep</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="ns-subtitle">Пошаговые квесты для детей</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="ns-title">🧩 NeuroStep</div>', unsafe_allow_html=True)
+    name = child_name()
+    st.markdown(f'<div class="ns-sub">{"Привет, " + html.escape(name) + "! " if name else ""}'
+                f'Выбери, что будем делать</div>', unsafe_allow_html=True)
 
-    # Saved quests
-    saved = g.list_tasks()
-    if saved:
-        st.markdown('<div class="ns-section">📂 Готовые квесты</div>', unsafe_allow_html=True)
-        for d in saved:
-            title, steps = g.load_task(d)
-            with st.container():
-                st.markdown('<div class="ns-quest-btn">', unsafe_allow_html=True)
-                if st.button(f"▶  {title}", key=f"sq_{d.name}", use_container_width=True):
-                    ss.steps = steps
-                    ss.task_title = title
-                    ss.current_step = 0
-                    ss.screen = "loading"
-                    ss.pop("img_futures", None)
-                    st.rerun()
-                st.markdown("</div>", unsafe_allow_html=True)
-
-    # New quest
-    st.markdown('<div class="ns-section">✨ Новый квест</div>', unsafe_allow_html=True)
-    with st.container():
-        st.markdown('<div class="ns-form-card">', unsafe_allow_html=True)
-        task = st.text_input(
-            "Задача",
-            placeholder="Почистить зубы / Собрать рюкзак / Поход к врачу",
-            label_visibility="collapsed",
-        )
-        details = st.text_input(
-            "Детали",
-            placeholder="Доп. детали — цвет щётки, особенности… (необязательно)",
-            label_visibility="collapsed",
-        )
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    if st.button("✨ Создать квест", disabled=not task, use_container_width=True, type="primary"):
-        with st.spinner("Составляю шаги…"):
-            try:
-                ss.steps = g.split_task(task, details)
-                ss.task_title = task
-                ss.current_step = 0
-                ss.screen = "preview"
-                st.rerun()
-            except Exception as e:
-                st.error(f"Не получилось составить шаги: {e}")
-
-
-# ── LOADING (pre-generate images in background) ───────────────────────────────
-def screen_loading():
-    steps = ss.get("steps", [])
-    total = len(steps)
-    if not total:
-        ss.screen = "player"
-        st.rerun()
+    quests = lib.list_quests()
+    if not quests:
+        st.info("Здесь пока нет квестов. Взрослый может создать первый квест — это займёт минуту.")
+        if st.button("👤 Создать первый квест", type="primary", width="stretch"):
+            ss.parent_ok = not SETTINGS.get("parent_pin")
+            go("parent" if ss.parent_ok else "gate")
         return
 
-    # Submit all generation jobs on first run
-    if "img_futures" not in ss:
-        ex = _get_executor()
-        ss.img_futures = {i: ex.submit(_get_image, s) for i, s in enumerate(steps)}
-
-    done = sum(1 for f in ss.img_futures.values() if f.done())
-
-    st.markdown(
-        "<div style='text-align:center;padding:40px 0'>", unsafe_allow_html=True
-    )
-    st.markdown("### 🖼️ Подготовка картинок...", unsafe_allow_html=True)
-    st.progress(done / total)
-    st.markdown(
-        f"<div style='text-align:center;font-size:20px;color:#667eea'>"        f"<b>{done}</b> из <b>{total}</b></div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown("</div>", unsafe_allow_html=True)
-
-    if done < total:
-        time.sleep(1)
-        st.rerun()
-    else:
-        ss.pop("img_futures", None)
-        ss.screen = "player"
-        st.rerun()
-
-
-# ── PREVIEW ───────────────────────────────────────────────────────────────────
-def screen_preview():
-    st.markdown(
-        '<div class="ns-title" style="font-size:28px">Проверьте шаги</div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        '<div class="ns-subtitle">Убедитесь, что всё понятно ребёнку. '
-        'Картинки генерируются автоматически.</div>',
-        unsafe_allow_html=True,
-    )
-
-    for i, s in enumerate(ss.steps):
-        with st.container():
-            st.markdown('<div class="ns-card">', unsafe_allow_html=True)
-            col_img, col_text = st.columns([1, 3])
-            with col_img:
-                with st.spinner(""):
-                    img_path = _get_image(s)
-                st.image(img_path, width=110)
-            with col_text:
-                st.markdown(
-                    f'<div style="font-size:13px;color:#aaa;font-weight:800;'
-                    f'letter-spacing:1px">ШАГ {i+1}</div>',
-                    unsafe_allow_html=True,
-                )
-                ss.steps[i]["text"] = st.text_input(
-                    f"step_{i}",
-                    s["text"],
-                    key=f"edit_{i}",
-                    label_visibility="collapsed",
-                )
-            st.markdown("</div>", unsafe_allow_html=True)
+    cols = st.columns(2, gap="medium")
+    for n, q in enumerate(quests):
+        with cols[n % 2]:
+            with st.container(border=True):
+                st.image(step_image(q, 0), width="stretch")
+                if st.button(f"{q['emoji']}  {q['title']}", key=f"play_{q['id']}",
+                             type="primary", width="stretch"):
+                    start_quest(q)
 
     st.write("")
-    col_a, col_b = st.columns(2)
-    with col_a:
-        st.markdown('<div class="ns-back-btn">', unsafe_allow_html=True)
-        if st.button("← Назад", use_container_width=True):
-            ss.screen = "home"
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-    with col_b:
-        if st.button("▶ Начать квест", use_container_width=True, type="primary"):
-            g.save_task(ss.task_title, ss.steps)
-            ss.current_step = 0
-            ss.screen = "loading"
-            ss.pop("img_futures", None)
-            st.rerun()
+    if st.button("👤 Для взрослых", width="content"):
+        go("parent" if ss.get("parent_ok") or not SETTINGS.get("parent_pin") else "gate")
 
 
-# ── PLAYER ────────────────────────────────────────────────────────────────────
+def start_quest(q: dict):
+    ss.quest = q
+    ss.current_step = 0
+    go("prepare" if q.get("materials") else "player")
+
+
+def screen_prepare():
+    q = ss.quest
+    st.markdown(f'<div class="ns-title">{q["emoji"]} {html.escape(q["title"])}</div>',
+                unsafe_allow_html=True)
+    st.markdown('<div class="ns-sub">Сначала приготовь:</div>', unsafe_allow_html=True)
+    with st.container(border=True):
+        for m in q["materials"]:
+            st.markdown(f"<div style='font-size:24px;font-weight:800;color:#2d2366;padding:4px 0'>"
+                        f"☐ {html.escape(m)}</div>", unsafe_allow_html=True)
+    st.markdown(f'<div class="ns-sub" style="margin-top:12px">Всего шагов: {len(q["steps"])}</div>',
+                unsafe_allow_html=True)
+    if st.button("▶  Всё готово, начинаем", type="primary", width="stretch"):
+        go("player")
+    if st.button("← Назад", width="content"):
+        go("home")
+
+
 def screen_player():
-    if "steps" not in ss or not ss.steps:
-        ss.screen = "home"
+    q = ss.get("quest")
+    if not q:
+        go("home")
+    steps, i, total = q["steps"], ss.current_step, len(q["steps"])
+    if i >= total:
+        if q.get("id"):
+            lib.record_run(q["id"])
+        go("finale")
+
+    s = steps[i]
+    st.markdown(f'<div class="ns-step-label">{q["emoji"]} {html.escape(q["title"])} · '
+                f'шаг {i + 1} из {total}</div>', unsafe_allow_html=True)
+    st.markdown(dots(total, i), unsafe_allow_html=True)
+    st.image(step_image(q, i), width="stretch")
+    st.markdown(f'<div class="ns-step-text">{html.escape(s["text"])}</div>', unsafe_allow_html=True)
+
+    audio = speak_step(s["text"], SETTINGS.get("voice", "ru-RU-SvetlanaNeural"))
+    if audio:
+        st.audio(str(audio), format="audio/mp3", autoplay=bool(SETTINGS.get("auto_voice", True)))
+
+    if st.button("✅  Готово!", type="primary", width="stretch", key=f"done_{i}"):
+        ss.current_step += 1
         st.rerun()
-        return
 
-    steps = ss.steps
-    i = ss.current_step
+    if SETTINGS.get("show_next", True) and i + 1 < total:
+        nxt = steps[i + 1]
+        st.markdown(f'<div class="ns-then">Потом: <b>{html.escape(nxt.get("emoji") or "➡️")} '
+                    f'{html.escape(nxt["text"])}</b></div>', unsafe_allow_html=True)
 
-    if i >= len(steps):
-        ss.screen = "finale"
-        st.rerun()
-        return
-
-    total = len(steps)
-
-    # Header: task title + step counter
-    st.markdown(
-        f'<div class="ns-step-label">{ss.get("task_title", "Квест")} · '
-        f'Шаг {i+1} из {total}</div>',
-        unsafe_allow_html=True,
-    )
-
-    # Progress dots
-    st.markdown(_dots_html(total, i), unsafe_allow_html=True)
-
-    # Progress bar (slim)
-    st.progress((i) / total)
-
-    # Illustration
-    with st.container():
-        st.markdown('<div class="ns-card" style="padding:16px">', unsafe_allow_html=True)
-        img_path = _get_image(steps[i])
-        st.image(img_path, use_container_width=True)
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    # Step text
-    st.markdown(
-        f'<div class="ns-step-text">{steps[i]["text"]}</div>',
-        unsafe_allow_html=True,
-    )
-
-    # Buttons row
-    audio_path = speak_step(steps[i]["text"])
-    if audio_path:
-        col1, col2 = st.columns([1, 2])
-        with col1:
-            st.markdown('<div class="ns-audio-btn">', unsafe_allow_html=True)
-            if st.button("🔊", use_container_width=True):
-                st.audio(str(audio_path))
-            st.markdown("</div>", unsafe_allow_html=True)
-        with col2:
-            st.markdown('<div class="ns-done-btn">', unsafe_allow_html=True)
-            if st.button("✅  Готово!", use_container_width=True):
-                ss.current_step += 1
-                st.rerun()
-            st.markdown("</div>", unsafe_allow_html=True)
-    else:
-        st.markdown('<div class="ns-done-btn">', unsafe_allow_html=True)
-        if st.button("✅  Готово!", use_container_width=True):
-            ss.current_step += 1
+    st.write("")
+    c1, c2 = st.columns(2)
+    with c1:
+        if i > 0 and st.button("↩ Предыдущий шаг", width="stretch"):
+            ss.current_step -= 1
             st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    # Back link
-    if st.button("← На главную", use_container_width=False):
-        ss.screen = "home"
-        st.rerun()
+    with c2:
+        if st.button("🏠 Выйти", width="stretch"):
+            go("home")
 
 
-# ── FINALE ────────────────────────────────────────────────────────────────────
 def screen_finale():
-    st.balloons()
-    st.markdown("""
-    <div class="ns-finale">
-        <div class="ns-finale-emoji">🏆</div>
-        <div class="ns-finale-title">Молодец!</div>
-        <div class="ns-finale-sub">Ты справился со всеми шагами! 🎉</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown(
-        f'<div style="text-align:center;font-size:40px;margin:12px 0">⭐⭐⭐</div>',
-        unsafe_allow_html=True,
-    )
-
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown('<div class="ns-back-btn">', unsafe_allow_html=True)
-        if st.button("🔄 Ещё раз", use_container_width=True):
+    q = ss.get("quest") or {"title": "", "emoji": "⭐"}
+    if SETTINGS.get("celebrate", True):
+        st.balloons()
+    name = child_name()
+    st.markdown(f"""<div class="ns-finale"><div class="big">🏆</div>
+        <div class="t">{"Молодец, " + html.escape(name) + "!" if name else "Молодец!"}</div>
+        <div class="ns-sub">Ты сделал все шаги: {html.escape(q["title"])} {q["emoji"]}</div>
+        <div style="font-size:44px">⭐⭐⭐</div></div>""", unsafe_allow_html=True)
+    praise = speak_step(f"Молодец{', ' + name if name else ''}! Всё получилось!",
+                        SETTINGS.get("voice", "ru-RU-SvetlanaNeural"))
+    if praise:
+        st.audio(str(praise), format="audio/mp3", autoplay=bool(SETTINGS.get("auto_voice", True)))
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("🔄 Ещё раз", width="stretch"):
             ss.current_step = 0
-            ss.screen = "player"
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-    with col2:
-        if st.button("🏠 На главную", use_container_width=True, type="primary"):
-            ss.screen = "home"
-            if "steps" in ss:
-                del ss.steps
-            st.rerun()
+            go("player")
+    with c2:
+        if st.button("🏠 На главную", type="primary", width="stretch"):
+            go("home")
 
 
-# ── ROUTER ────────────────────────────────────────────────────────────────────
-screens = {
-    "home": screen_home,
-    "loading": screen_loading,
-    "preview": screen_preview,
-    "player": screen_player,
-    "finale": screen_finale,
-}
-screens.get(ss.screen, screen_home)()
+# ═════════════════════════════ ВЗРОСЛЫЙ ═════════════════════════════
+def screen_gate():
+    st.markdown('<div class="ns-title">👤 Для взрослых</div>', unsafe_allow_html=True)
+    pin = st.text_input("PIN-код", type="password", max_chars=8)
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("Войти", type="primary", width="stretch"):
+            if pin == SETTINGS.get("parent_pin"):
+                ss.parent_ok = True
+                go("parent")
+            st.error("Неверный PIN")
+    with c2:
+        if st.button("← Назад", width="stretch"):
+            go("home")
+
+
+def screen_parent():
+    st.markdown('<div class="ns-title">👤 Для взрослых</div>', unsafe_allow_html=True)
+    if st.button("← К выбору квестов (режим ребёнка)"):
+        go("home")
+    tab_new, tab_lib, tab_set = st.tabs(["✨ Новый квест", "📚 Мои квесты", "⚙️ Настройки"])
+    with tab_new:
+        parent_new()
+    with tab_lib:
+        parent_library()
+    with tab_set:
+        parent_settings()
+
+
+def parent_new():
+    st.markdown('<div class="ns-h">Что должен сделать ребёнок?</div>', unsafe_allow_html=True)
+    task = st.text_input("Задача", placeholder="Например: помыть яблоко, сходить в душ, полить цветок",
+                         label_visibility="collapsed")
+    details = st.text_area(
+        "Детали обстановки (сделают картинки точнее)",
+        placeholder="Как выглядят предметы и место: «синяя щётка, белая круглая раковина, "
+                    "полотенце жёлтое на крючке». Что ребёнок уже умеет, чего боится.",
+        height=90)
+    n = st.select_slider("Сколько шагов", options=["Авто", 4, 5, 6, 7, 8], value="Авто")
+    if st.button("✨ Составить шаги и картинки", type="primary", width="stretch",
+                 disabled=not task.strip()):
+        child = {"age": SETTINGS.get("child_age"), "gender": SETTINGS.get("child_gender")}
+        with st.spinner("Составляю шаги…"):
+            try:
+                quest = g.generate_quest(task.strip(), details.strip(), child,
+                                         None if n == "Авто" else int(n))
+            except g.LLMUnavailable as e:
+                st.error(str(e))
+                return
+            except Exception as e:
+                st.error(f"Не получилось составить шаги. Попробуйте ещё раз или переформулируйте "
+                         f"задачу. ({e})")
+                return
+        if quest.get("source") == "template":
+            st.info("Сервис генерации недоступен, поэтому взят готовый проверенный квест. "
+                    "Его можно отредактировать.")
+        ss.draft = new_draft(quest, task.strip(), details.strip())
+        ss.draft_need_images = True
+        go("editor")
+
+    st.markdown('<div class="ns-h">Или возьмите готовый квест</div>', unsafe_allow_html=True)
+    cols = st.columns(len(templates.TEMPLATES))
+    for c, tpl in zip(cols, templates.TEMPLATES):
+        with c:
+            if st.button(f"{tpl['emoji']}\n{tpl['title']}", key=f"tpl_{tpl['title']}",
+                         width="stretch"):
+                ss.draft = new_draft(templates.as_quest(tpl))
+                ss.draft_need_images = True
+                go("editor")
+
+
+def parent_library():
+    quests = lib.list_quests()
+    if not quests:
+        st.caption("Пока пусто. Создайте квест во вкладке «Новый квест».")
+        return
+    for q in quests:
+        with st.container(border=True):
+            c_img, c_txt = st.columns([1, 3], vertical_alignment="center")
+            with c_img:
+                st.image(step_image(q, 0), width="stretch")
+            with c_txt:
+                st.markdown(f"**{q['emoji']} {html.escape(q['title'])}**  \n"
+                            f"<span class='ns-muted'>{len(q['steps'])} шагов · пройден "
+                            f"{q.get('runs', 0)} раз"
+                            f"{' · последний раз ' + q['last_run'] if q.get('last_run') else ''}"
+                            f"</span>", unsafe_allow_html=True)
+                b1, b2, b3 = st.columns(3)
+                with b1:
+                    if st.button("▶ Запустить", key=f"r_{q['id']}", width="stretch"):
+                        start_quest(q)
+                with b2:
+                    if st.button("✏️ Изменить", key=f"e_{q['id']}", width="stretch"):
+                        ss.draft = new_draft(q, q.get("task", ""), q.get("details", ""))
+                        ss.draft_need_images = False
+                        go("editor")
+                with b3:
+                    if ss.get("confirm_del") == q["id"]:
+                        if st.button("Точно удалить", key=f"dd_{q['id']}", type="primary",
+                                     width="stretch"):
+                            lib.delete_quest(q["id"])
+                            ss.confirm_del = None
+                            st.rerun()
+                    elif st.button("🗑 Удалить", key=f"d_{q['id']}", width="stretch"):
+                        ss.confirm_del = q["id"]
+                        st.rerun()
+
+
+def parent_settings():
+    s = dict(SETTINGS)
+    s["child_name"] = st.text_input("Имя ребёнка (для похвалы)", s["child_name"])
+    c1, c2 = st.columns(2)
+    with c1:
+        s["child_age"] = st.text_input("Возраст", s["child_age"])
+    with c2:
+        opts = ["не важно", "мальчик", "девочка"]
+        s["child_gender"] = st.selectbox("На картинках рисовать", opts,
+                                         index=opts.index(s["child_gender"]) if s["child_gender"] in opts else 0)
+    names = list(VOICES)
+    cur = next((k for k, v in VOICES.items() if v == s["voice"]), names[0])
+    s["voice"] = VOICES[st.selectbox("Голос озвучки", names, index=names.index(cur))]
+    styles = list(image_gen.STYLES)
+    s["image_style"] = st.selectbox("Стиль картинок", styles,
+                                    index=styles.index(s["image_style"]) if s["image_style"] in styles else 0)
+    s["auto_voice"] = st.toggle("Озвучивать шаг автоматически", s["auto_voice"])
+    s["show_next"] = st.toggle("Показывать следующий шаг («Потом: …»)", s["show_next"])
+    s["celebrate"] = st.toggle("Шарики на финале (выключите, если ребёнка это перевозбуждает)",
+                               s["celebrate"])
+    s["parent_pin"] = st.text_input("PIN для входа взрослых (пусто — без PIN)", s["parent_pin"],
+                                    type="password", max_chars=8)
+    if st.button("💾 Сохранить настройки", type="primary"):
+        lib.save_settings(s)
+        st.success("Сохранено")
+        st.rerun()
+
+
+# ───────────────────────────── редактор квеста ─────────────────────────────
+def _sync_widgets(q: dict):
+    for s in q["steps"]:
+        u = s["uid"]
+        for f in ("text", "hint", "scene"):
+            if f"{f}_{u}" in ss:
+                s[f] = ss[f"{f}_{u}"].strip()
+
+
+def _set_widget(s: dict):
+    """Виджеты нельзя менять после отрисовки — откладываем до следующего прогона."""
+    pend = ss.setdefault("pending_widgets", {})
+    for f in ("text", "hint", "scene"):
+        pend[f"{f}_{s['uid']}"] = s.get(f, "")
+
+
+def screen_editor():
+    q = ss.get("draft")
+    if not q:
+        go("parent")
+    for k, v in ss.pop("pending_widgets", {}).items():
+        ss[k] = v
+    _sync_widgets(q)
+
+    st.markdown('<div class="ns-title" style="font-size:28px">Проверьте квест</div>',
+                unsafe_allow_html=True)
+    st.markdown('<div class="ns-sub">Ребёнок увидит ровно эти слова и картинки. '
+                'Исправьте всё, что не похоже на ваш дом.</div>', unsafe_allow_html=True)
+
+    if ss.pop("draft_need_images", False):
+        failed = generate_missing_images(q)
+        if failed:
+            st.warning(f"{failed} картинок не удалось нарисовать — вместо них карточка с текстом. "
+                       "Нажмите «↻ Перерисовать» у шага, чтобы попробовать снова.")
+
+    c1, c2 = st.columns([1, 4])
+    with c1:
+        q["emoji"] = st.text_input("Значок", q.get("emoji", "⭐"), max_chars=4)
+    with c2:
+        q["title"] = st.text_input("Название квеста", q["title"])
+    mats = st.text_input("Что приготовить заранее (через запятую)", ", ".join(q.get("materials", [])))
+    q["materials"] = [m.strip() for m in mats.split(",") if m.strip()]
+
+    for i, s in enumerate(list(q["steps"])):
+        u = s["uid"]
+        with st.container(border=True):
+            ci, ct = st.columns([2, 3])
+            with ci:
+                st.image(step_image(q, i), width="stretch")
+            with ct:
+                st.markdown(f"**Шаг {i + 1}** {s.get('emoji', '')}")
+                ss.setdefault(f"text_{u}", s["text"])
+                st.text_input("Текст для ребёнка", key=f"text_{u}")
+                for p in g.step_problems(ss[f"text_{u}"]):
+                    st.markdown(f"<div class='ns-warn'>⚠️ {p}</div>", unsafe_allow_html=True)
+                ss.setdefault(f"hint_{u}", s.get("hint", ""))
+                st.text_input("Подсказка для взрослого", key=f"hint_{u}")
+            if s.get("scene_ru"):
+                st.markdown(f"<div class='ns-muted'>🖼 На картинке: {html.escape(s['scene_ru'])}</div>",
+                            unsafe_allow_html=True)
+            with st.expander("Описание картинки для генератора (можно править)"):
+                ss.setdefault(f"scene_{u}", s.get("scene", ""))
+                st.text_area("scene", key=f"scene_{u}", height=90, label_visibility="collapsed")
+
+            b = st.columns(5)
+            if b[0].button("↻ Перерисовать", key=f"rg_{u}", width="stretch",
+                           help="Другая версия картинки по тому же описанию"):
+                s["variant"] = s.get("variant", 0) + 1
+                with st.spinner("Рисую…"):
+                    s["image_path"] = _gen_one(q, s)
+                if not s["image_path"]:
+                    st.warning("Сервис картинок не ответил. Попробуйте ещё раз через минуту.")
+                else:
+                    st.rerun()
+            if b[1].button("✍️ По тексту", key=f"rd_{u}", width="stretch",
+                           help="Заново описать картинку по исправленному тексту шага"):
+                with st.spinner("Описываю и рисую…"):
+                    new = g.describe_step(s["text"], q.get("setting", ""), q.get("details", ""))
+                    s.update({k: new[k] for k in ("scene", "scene_ru") if new.get(k)})
+                    if new.get("text") and not g.step_problems(new["text"]):
+                        s["text"] = new["text"]
+                    _set_widget(s)
+                    s["image_path"] = _gen_one(q, s)
+                st.rerun()
+            if b[2].button("↑", key=f"up_{u}", width="stretch", disabled=i == 0):
+                q["steps"][i - 1], q["steps"][i] = q["steps"][i], q["steps"][i - 1]
+                st.rerun()
+            if b[3].button("↓", key=f"dn_{u}", width="stretch", disabled=i == len(q["steps"]) - 1):
+                q["steps"][i + 1], q["steps"][i] = q["steps"][i], q["steps"][i + 1]
+                st.rerun()
+            if b[4].button("🗑", key=f"rm_{u}", width="stretch", disabled=len(q["steps"]) <= 2):
+                q["steps"].pop(i)
+                st.rerun()
+
+    with st.container(border=True):
+        new_text = st.text_input("➕ Добавить шаг в конец", placeholder="Например: Повесь полотенце")
+        if st.button("Добавить шаг", disabled=not new_text.strip()):
+            with st.spinner("Описываю картинку…"):
+                s = g.describe_step(new_text.strip(), q.get("setting", ""), q.get("details", ""))
+                s["text"] = new_text.strip()
+                s["uid"] = uuid.uuid4().hex[:8]
+                s["image_path"] = _gen_one(q, s)
+            q["steps"].append(s)
+            st.rerun()
+
+    problems = sum(len(g.step_problems(s["text"])) for s in q["steps"])
+    if problems:
+        st.markdown(f"<div class='ns-warn'>⚠️ Замечаний к текстам: {problems}. Можно сохранить и так, "
+                    f"но короткие конкретные фразы ребёнку понятнее.</div>", unsafe_allow_html=True)
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        if st.button("← Отмена", width="stretch"):
+            ss.draft = None
+            go("parent")
+    with c2:
+        if st.button("💾 Сохранить", width="stretch"):
+            q["id"] = lib.save_quest(q)
+            st.toast("Квест сохранён")
+            ss.draft = None
+            go("parent")
+    with c3:
+        if st.button("▶ Сохранить и начать", type="primary", width="stretch"):
+            qid = lib.save_quest(q)
+            ss.draft = None
+            start_quest(lib.load_quest(qid))
+
+
+# ───────────────────────────── маршрутизация ─────────────────────────────
+PARENT_SCREENS = {"parent", "editor"}
+if ss.screen in PARENT_SCREENS and SETTINGS.get("parent_pin") and not ss.get("parent_ok"):
+    ss.screen = "gate"
+
+{
+    "home": screen_home, "prepare": screen_prepare, "player": screen_player,
+    "finale": screen_finale, "gate": screen_gate, "parent": screen_parent,
+    "editor": screen_editor,
+}.get(ss.screen, screen_home)()

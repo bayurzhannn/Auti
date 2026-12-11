@@ -2,7 +2,10 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 .streamlit/secrets.toml
+library/
+illustrations/generated/
+illustrations/audio_cache/
+illustrations/placeholder.png
 generated_images/
-*.png
-*.jpg

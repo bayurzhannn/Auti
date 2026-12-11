@@ -1,8 +1,21 @@
-"""Image generation via HuggingFace FLUX.1-schnell (primary) + Pollinations.ai (fallback)."""
+"""Генерация картинок для шагов.
+
+Главное отличие от первой версии: картинка строится не из словаря слов
+(«child picking up object»), а из подробного описания сцены, которое пишет LLM
+для каждого шага. Плюс общий стиль, общее место действия и один seed на квест —
+поэтому все картинки квеста похожи друг на друга и показывают ровно одно действие.
+
+Провайдеры: Hugging Face FLUX.1-schnell → Pollinations.ai (бесплатно) →
+локальная карточка с текстом (рисуется Pillow, работает всегда, без интернета).
+"""
+from __future__ import annotations
+
 import hashlib
+import io
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -13,18 +26,24 @@ BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 
 CACHE_DIR = BASE_DIR / "illustrations" / "generated"
-
-# HuggingFace FLUX.1-schnell — best free open-source image model
-HF_TOKEN = os.getenv("HF_TOKEN", "")
-HF_IMAGE_URL = "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell"
+IMG_SIZE = int(os.getenv("IMG_SIZE", "768"))
+HF_IMAGE_MODEL = os.getenv("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell")
 
 STYLE = (
-    "clean photorealistic educational photo, "
-    "one young child clearly performing a single action with an object, "
-    "white background, bright natural lighting, "
-    "sharp focus, detailed, easy to understand, "
-    "no text, no watermark, no busy background"
+    "children's picture book illustration, flat vector style, clean bold outlines, "
+    "soft friendly colors, plain light cream background, the action is in the center and large, "
+    "objects are simple and easy to recognise, correct hands with five fingers, "
+    "calm and friendly, no text, no letters, no numbers, no logos, no extra people, no clutter"
 )
+
+STYLES = {
+    "Рисунок (рекомендуется)": STYLE,
+    "Фото": ("realistic photo, soft natural daylight, plain uncluttered background, "
+             "the action is in the center and large, sharp focus, correct hands with five fingers, "
+             "no text, no logos, no extra people"),
+    "Пиктограмма": ("simple pictogram icon, flat colors, thick black outlines, white background, "
+                    "minimal details, like a visual schedule card, no text, no letters"),
+}
 
 _VERBS = {
     "взять": "picking up", "возьми": "picking up", "взял": "picked up",
@@ -109,136 +128,178 @@ _NOUNS = {
 _RU_EN = {**_VERBS, **_NOUNS}
 
 
-def _is_latin(word: str) -> bool:
-    return all(c.isascii() for c in word)
+def legacy_scene(text: str, tags: list[str]) -> str:
+    """Старый перевод по словарю — только для квестов без описания сцены."""
+    words = [w.strip(".,!?;:()-\"'") for w in (text + " " + " ".join(tags)).lower().split()]
+    verbs = [_VERBS[w] for w in words if w in _VERBS]
+    nouns = list(dict.fromkeys(_NOUNS[w] for w in words if w in _NOUNS))
+    verb = verbs[0] if verbs else "holding"
+    obj = " and ".join(nouns[:2]) if nouns else "an everyday object"
+    return f"close-up of a child's hands {verb} {obj}, at home"
 
 
-def _clean(w: str) -> str:
-    return w.strip(".,!?;:()-\"'")
+def build_prompt(step: dict, setting: str = "", style: str = STYLE) -> str:
+    scene = (step.get("scene") or "").strip() or legacy_scene(step.get("text", ""), step.get("tags", []))
+    parts = [scene.rstrip(". ")]
+    if setting:
+        parts.append(f"setting: {setting.rstrip('. ')}")
+    parts.append(style)
+    return ". ".join(parts)
 
 
-def _translate(text: str, tags: list[str]) -> str:
-    all_words = (text + " " + " ".join(tags)).lower().split()
-    verbs_found = []
-    nouns_found = []
-
-    for raw in all_words:
-        w = _clean(raw)
-        if not w:
-            continue
-        t = _RU_EN.get(w)
-        if t:
-            if w in _VERBS:
-                verbs_found.append(t)
-            else:
-                nouns_found.append(t)
-        elif _is_latin(w) and len(w) > 2:
-            nouns_found.append(w)
-
-    completion_verbs = {"completed successfully", "task completed", "is packed",
-                        "is wearing", "are washed", "are brushed", "are clean"}
-    if verbs_found and verbs_found[0] in completion_verbs:
-        nouns = nouns_found[0] if nouns_found else "task"
-        return f"happy smiling child with completed {nouns}, success"
-
-    verb = verbs_found[0] if verbs_found else "holding"
-    nouns = " and ".join(dict.fromkeys(nouns_found[:2])) if nouns_found else "object"
-    return f"child {verb} {nouns}"
+def seed_for(title: str, variant: int = 0) -> int:
+    return int(hashlib.sha256(f"{title}|{variant}".encode()).hexdigest()[:8], 16) % 1_000_000
 
 
-def _cache_path(key: str) -> Path:
-    h = hashlib.sha256(key.encode()).hexdigest()[:16]
+def _cache_path(prompt: str, seed: int) -> Path:
+    h = hashlib.sha256(f"{prompt}|{seed}|{IMG_SIZE}".encode()).hexdigest()[:20]
     return CACHE_DIR / f"{h}.jpg"
 
 
-def _generate_hf(prompt: str) -> bytes | None:
-    """Generate via HuggingFace FLUX.1-schnell — best free open-source model."""
-    if not HF_TOKEN:
+def _is_image(data: bytes | None) -> bool:
+    return bool(data) and len(data) > 2000 and (
+        data[:2] == b"\xff\xd8" or data[:4] == b"\x89PNG" or data[:4] == b"RIFF")
+
+
+def _get(req: urllib.request.Request, timeout: int) -> bytes:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def _generate_hf(prompt: str, seed: int) -> bytes | None:
+    token = os.getenv("HF_TOKEN")
+    if not token:
         return None
-    body = json.dumps({
-        "inputs": prompt,
-        "parameters": {
-            "num_inference_steps": 8,
-            "guidance_scale": 0.0,
-            "width": 512,
-            "height": 512,
-        }
-    }).encode()
-    req = urllib.request.Request(
-        HF_IMAGE_URL,
-        data=body,
-        headers={
-            "Authorization": f"Bearer {HF_TOKEN}",
-            "Content-Type": "application/json",
-            "User-Agent": "NeuroStep/1.0",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            data = resp.read()
-        # HF returns raw image bytes; check magic bytes for JPEG/PNG
-        if len(data) > 1000 and (data[:2] == b'\xff\xd8' or data[:4] == b'\x89PNG'):
-            return data
-        # Model loading: HF returns JSON {"error": ..., "estimated_time": N}
+    url = f"https://router.huggingface.co/hf-inference/models/{HF_IMAGE_MODEL}"
+    body = json.dumps({"inputs": prompt, "parameters": {
+        "num_inference_steps": 4, "width": IMG_SIZE, "height": IMG_SIZE, "seed": seed}}).encode()
+    req = urllib.request.Request(url, data=body, headers={
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json",
+        "Accept": "image/jpeg", "User-Agent": "NeuroStep/2.0"})
+    for attempt in range(3):
         try:
-            err = json.loads(data)
-            wait = err.get("estimated_time", 20)
-            time.sleep(min(wait, 30))
-            with urllib.request.urlopen(req, timeout=120) as resp2:
-                data2 = resp2.read()
-            if len(data2) > 1000 and (data2[:2] == b'\xff\xd8' or data2[:4] == b'\x89PNG'):
-                return data2
-        except (json.JSONDecodeError, Exception):
-            pass
-    except Exception:
-        pass
-    return None
-
-
-def _generate_pollinations(prompt: str) -> bytes | None:
-    """Fallback: Pollinations.ai (free, no key)."""
-    enc = urllib.parse.quote(prompt)
-    url = (
-        f"https://image.pollinations.ai/prompt/{enc}"
-        f"?width=512&height=512&model=flux&nologo=true&nofeed=true"
-    )
-    req = urllib.request.Request(url, headers={"User-Agent": "NeuroStep/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = resp.read()
-        if len(data) > 1000:
-            return data
-    except Exception:
-        try:
-            time.sleep(3)
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                data = resp.read()
-            if len(data) > 1000:
+            data = _get(req, 120)
+            if _is_image(data):
                 return data
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401, 402, 403, 404):  # токен, лимит или модель — повтор не поможет
+                return None
+        except urllib.error.URLError:
+            return None  # нет сети до сервиса
         except Exception:
             pass
+        time.sleep(4 * (attempt + 1))  # модель «просыпается»
     return None
 
 
-def generate_step_image(text: str, tags: list[str]) -> Path | None:
-    """Generate and cache a step illustration. Returns Path on success, None on error."""
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    scene = _translate(text, tags)
-    prompt = f"{scene}, {STYLE}"
-    cache = _cache_path(prompt)
+def _generate_pollinations(prompt: str, seed: int) -> bytes | None:
+    q = urllib.parse.urlencode({"width": IMG_SIZE, "height": IMG_SIZE, "model": "flux",
+                                "seed": seed, "nologo": "true", "private": "true",
+                                "enhance": "false", "safe": "true"})
+    url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}?{q}"
+    headers = {"User-Agent": "NeuroStep/2.0"}
+    if os.getenv("POLLINATIONS_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.getenv('POLLINATIONS_TOKEN')}"
+    req = urllib.request.Request(url, headers=headers)
+    for attempt in range(3):
+        try:
+            data = _get(req, 90)
+            if _is_image(data):
+                return data
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401, 402, 403):
+                return None
+        except urllib.error.URLError:
+            return None
+        except Exception:
+            pass
+        time.sleep(3 * (attempt + 1))
+    return None
 
+
+def generate_step_image(step: dict | str, tags: list[str] | None = None, *, setting: str = "",
+                        seed: int = 0, style: str = STYLE) -> Path | None:
+    """Сгенерировать (или взять из кэша) картинку шага. None — если сервисы недоступны."""
+    if isinstance(step, str):  # старый вызов generate_step_image(text, tags)
+        step = {"text": step, "tags": tags or []}
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    prompt = build_prompt(step, setting, style)
+    cache = _cache_path(prompt, seed)
     if cache.exists():
         return cache
-
-    # Try HF FLUX.1-schnell first (best quality)
-    data = _generate_hf(prompt)
-
-    # Fallback to Pollinations
-    if data is None:
-        data = _generate_pollinations(prompt)
-
-    if data and len(data) > 1000:
+    if os.getenv("DISABLE_IMAGE_API", "").lower() in ("1", "true", "yes"):
+        return None
+    data = _generate_hf(prompt, seed) or _generate_pollinations(prompt, seed)
+    if not data:
+        return None
+    try:  # нормализуем в JPEG, чтобы любой формат открывался везде
+        from PIL import Image
+        img = Image.open(io.BytesIO(data)).convert("RGB")
+        img.save(cache, "JPEG", quality=92)
+    except Exception:
         cache.write_bytes(data)
-        return cache
+    return cache
 
-    return None
+
+# ───────────── карточка-заглушка (всегда работает) ─────────────
+_FONT_CANDIDATES = [
+    "DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/Library/Fonts/Arial Bold.ttf", "arialbd.ttf",
+]
+_COLORS = [(214, 234, 248), (232, 245, 233), (255, 243, 224), (243, 229, 245),
+           (255, 235, 238), (224, 247, 250), (249, 251, 231), (237, 231, 246)]
+
+
+def _font(size: int):
+    from PIL import ImageFont
+    for f in _FONT_CANDIDATES:
+        try:
+            return ImageFont.truetype(f, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
+
+def _wrap(draw, text: str, font, width: int) -> list[str]:
+    lines, line = [], ""
+    for w in text.split():
+        trial = f"{line} {w}".strip()
+        if draw.textlength(trial, font=font) <= width:
+            line = trial
+        else:
+            if line:
+                lines.append(line)
+            line = w
+    if line:
+        lines.append(line)
+    return lines
+
+
+def make_card(text: str, number: int | None = None, out: Path | None = None) -> Path:
+    """Простая крупная карточка: номер шага и текст. Используется, если картинка не сгенерировалась."""
+    from PIL import Image, ImageDraw
+    out = out or CACHE_DIR / f"card_{hashlib.sha256(f'{number}|{text}'.encode()).hexdigest()[:16]}.jpg"
+    if out.exists():
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    s = IMG_SIZE
+    bg = _COLORS[(number or 0) % len(_COLORS)]
+    img = Image.new("RGB", (s, s), bg)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([24, 24, s - 24, s - 24], radius=48, outline=(90, 80, 160), width=8)
+    if number is not None:
+        r = s // 9
+        cx, cy = s // 2, s // 4
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(90, 80, 160))
+        nf = _font(int(r * 1.2))
+        d.text((cx, cy), str(number), font=nf, fill="white", anchor="mm")
+    f = _font(s // 11)
+    lines = _wrap(d, text, f, s - 140)[:4]
+    lh = int(s / 11 * 1.3)
+    y = s // 2 + 20 - (len(lines) - 1) * lh // 2
+    for ln in lines:
+        d.text((s // 2, y), ln, font=f, fill=(45, 27, 105), anchor="mm")
+        y += lh
+    img.save(out, "JPEG", quality=90)
+    return out

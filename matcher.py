@@ -14,9 +14,22 @@ def load_index() -> dict:
     return json.loads(idx_path.read_text(encoding="utf-8"))
 
 
+def _placeholder() -> Path:
+    """placeholder.png не хранится в git — рисуем при первом обращении."""
+    p = BASE / "placeholder.png"
+    if not p.exists():
+        from PIL import Image, ImageDraw
+        BASE.mkdir(exist_ok=True)
+        img = Image.new("RGB", (512, 512), (240, 238, 250))
+        d = ImageDraw.Draw(img)
+        d.ellipse([156, 156, 356, 356], outline=(180, 175, 215), width=8)
+        img.save(p)
+    return p
+
+
 def match_illustration(tags: list[str]) -> Path:
     """Return best-matching illustration Path, or placeholder.png."""
-    placeholder = BASE / "placeholder.png"
+    placeholder = _placeholder()
     if not tags:
         return placeholder
     index = load_index()

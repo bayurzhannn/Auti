@@ -1,6 +1,5 @@
-streamlit>=1.38
-huggingface_hub>=0.26
+streamlit>=1.40
 edge-tts>=6.1
 python-dotenv
-pillow
+pillow>=10.1
 pytest
