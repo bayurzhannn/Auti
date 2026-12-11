@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import html
+import io
 import os
 import uuid
 
@@ -92,10 +93,23 @@ def step_image(quest: dict, i: int) -> str:
     return str(image_gen.make_card(s["text"], i + 1))
 
 
+def room_of(q: dict):
+    """Фото комнаты квеста: байты (черновик) или путь (сохранённый квест)."""
+    return q.get("room_bytes") or q.get("room_path") or None
+
+
+def gemini_on() -> bool:
+    return bool(os.getenv("GEMINI_API_KEY"))
+
+
 def _gen_one(quest: dict, s: dict) -> str:
     seed = quest.get("seed", 0) + 1000 * s.get("variant", 0)
+    first = quest["steps"][0] if quest.get("steps") else None
+    # Картинка первого шага — образец для остальных: тот же ребёнок и стиль (только Gemini).
+    ref = first.get("image_path") if gemini_on() and first is not None and first is not s else None
     p = image_gen.generate_step_image(s, setting=quest.get("setting", ""), seed=seed,
-                                      style=style_text())
+                                      style=style_text(), room_photo=room_of(quest),
+                                      style_ref=ref or None)
     return str(p) if p else ""
 
 
@@ -104,17 +118,29 @@ def generate_missing_images(quest: dict, force: bool = False) -> int:
     todo = [s for s in quest["steps"] if force or not s.get("image_path")]
     if not todo:
         return 0
-    bar = st.progress(0.0, text=f"Рисую картинки: 0 из {len(todo)}")
-    futures = {_executor().submit(_gen_one, quest, s): s for s in todo}
-    failed = 0
-    for n, f in enumerate(concurrent.futures.as_completed(futures), 1):
-        s = futures[f]
+    total, done, failed = len(todo), 0, 0
+    bar = st.progress(0.0, text=f"Рисую картинки: 0 из {total}")
+
+    def finish(s, path):
+        nonlocal done, failed
+        s["image_path"] = path
+        done += 1
+        failed += not path
+        bar.progress(done / total, text=f"Рисую картинки: {done} из {total}")
+
+    # С Gemini сначала рисуем первый шаг: он станет образцом для остальных.
+    if gemini_on() and todo[0] is quest["steps"][0]:
+        s0 = todo.pop(0)
         try:
-            s["image_path"] = f.result()
+            finish(s0, _gen_one(quest, s0))
         except Exception:
-            s["image_path"] = ""
-        failed += not s["image_path"]
-        bar.progress(n / len(todo), text=f"Рисую картинки: {n} из {len(todo)}")
+            finish(s0, "")
+    futures = {_executor().submit(_gen_one, quest, s): s for s in todo}
+    for f in concurrent.futures.as_completed(futures):
+        try:
+            finish(futures[f], f.result())
+        except Exception:
+            finish(futures[f], "")
     bar.empty()
     return failed
 
@@ -284,6 +310,32 @@ def screen_parent():
         parent_settings()
 
 
+def room_uploader(key: str) -> bytes | None:
+    """Загрузка фото комнаты. Возвращает байты JPEG или None."""
+    if not gemini_on():
+        st.caption("📷 Фото комнаты можно будет добавить, когда в настройках сервера есть "
+                   "GEMINI_API_KEY: тогда картинки рисуются в вашей настоящей комнате.")
+        return None
+    f = st.file_uploader(
+        "📷 Фото места, где ребёнок делает задачу (необязательно)",
+        type=["jpg", "jpeg", "png", "webp"], key=key,
+        help="Картинки нарисуют в этой комнате, и ребёнок её узнает. Фото отправляется в Google "
+             "Gemini только для рисования. Лучше без людей в кадре.")
+    if not f:
+        return None
+    try:
+        from PIL import Image, ImageOps
+        img = ImageOps.exif_transpose(Image.open(f)).convert("RGB")
+        img.thumbnail((1280, 1280))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=88)
+        st.image(buf.getvalue(), width=220)
+        return buf.getvalue()
+    except Exception:
+        st.warning("Не получилось открыть это фото. Попробуйте другой файл (JPG или PNG).")
+        return None
+
+
 def parent_new():
     st.markdown('<div class="ns-h">Что должен сделать ребёнок?</div>', unsafe_allow_html=True)
     task = st.text_input("Задача", placeholder="Например: помыть яблоко, сходить в душ, полить цветок",
@@ -294,6 +346,7 @@ def parent_new():
                     "полотенце жёлтое на крючке». Что ребёнок уже умеет, чего боится.",
         height=90)
     n = st.select_slider("Сколько шагов", options=["Авто", 4, 5, 6, 7, 8], value="Авто")
+    room = room_uploader("new_room")
     if st.button("✨ Составить шаги и картинки", type="primary", width="stretch",
                  disabled=not task.strip()):
         child = {"age": SETTINGS.get("child_age"), "gender": SETTINGS.get("child_gender")}
@@ -312,6 +365,8 @@ def parent_new():
             st.info("Сервис генерации недоступен, поэтому взят готовый проверенный квест. "
                     "Его можно отредактировать.")
         ss.draft = new_draft(quest, task.strip(), details.strip())
+        if room:
+            ss.draft["room_bytes"] = room
         ss.draft_need_images = True
         go("editor")
 
@@ -322,6 +377,8 @@ def parent_new():
             if st.button(f"{tpl['emoji']}\n{tpl['title']}", key=f"tpl_{tpl['title']}",
                          width="stretch"):
                 ss.draft = new_draft(templates.as_quest(tpl))
+                if room:
+                    ss.draft["room_bytes"] = room
                 ss.draft_need_images = True
                 go("editor")
 
@@ -420,11 +477,14 @@ def screen_editor():
     st.markdown('<div class="ns-sub">Ребёнок увидит ровно эти слова и картинки. '
                 'Исправьте всё, что не похоже на ваш дом.</div>', unsafe_allow_html=True)
 
-    if ss.pop("draft_need_images", False):
-        failed = generate_missing_images(q)
+    force = ss.pop("draft_need_images_force", False)
+    if ss.pop("draft_need_images", False) or force:
+        failed = generate_missing_images(q, force=force)
         if failed:
+            err = image_gen.LAST_ERROR.get("Gemini") if gemini_on() else None
             st.warning(f"{failed} картинок не удалось нарисовать — вместо них карточка с текстом. "
-                       "Нажмите «↻ Перерисовать» у шага, чтобы попробовать снова.")
+                       "Нажмите «↻ Перерисовать» у шага, чтобы попробовать снова."
+                       + (f" Gemini ответил: {err}" if err else ""))
 
     c1, c2 = st.columns([1, 4])
     with c1:
@@ -433,6 +493,26 @@ def screen_editor():
         q["title"] = st.text_input("Название квеста", q["title"])
     mats = st.text_input("Что приготовить заранее (через запятую)", ", ".join(q.get("materials", [])))
     q["materials"] = [m.strip() for m in mats.split(",") if m.strip()]
+
+    if gemini_on():
+        with st.expander("📷 Фото комнаты" + (" (добавлено)" if room_of(q) else "")):
+            cur = room_of(q)
+            if cur:
+                st.image(cur, width=240)
+                if st.button("Убрать фото и перерисовать всё", key="room_rm"):
+                    q.pop("room_bytes", None)
+                    q.pop("room_path", None)
+                    q["room_removed"] = True
+                    ss.draft_need_images_force = True
+                    st.rerun()
+            new_room = room_uploader("ed_room_" + str(ss.get("room_ver", 0)))
+            if new_room and st.button("Нарисовать все шаги в этой комнате", type="primary",
+                                      key="room_apply"):
+                q["room_bytes"] = new_room
+                q.pop("room_removed", None)
+                ss.room_ver = ss.get("room_ver", 0) + 1
+                ss.draft_need_images_force = True
+                st.rerun()
 
     for i, s in enumerate(list(q["steps"])):
         u = s["uid"]

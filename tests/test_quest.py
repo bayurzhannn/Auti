@@ -143,3 +143,95 @@ def test_library_reads_old_format(monkeypatch, tmp_path):
         ensure_ascii=False), encoding="utf-8")
     q = library.load_quest("old")
     assert q["title"] == "Старый" and q["steps"][0]["scene"] == ""
+
+
+# ─────────── Claude и Gemini (без сети: подменяем SDK) ───────────
+def test_claude_provider_first_and_request_shape(monkeypatch):
+    import types as _t
+    import generator as g
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    assert g._providers()[0][0] == "Claude"
+    seen = {}
+
+    class FakeMessages:
+        def create(self, **kw):
+            seen.update(kw)
+            return _t.SimpleNamespace(stop_reason="end_turn",
+                                      content=[_t.SimpleNamespace(type="text", text='{"ok": 1}')])
+
+    class FakeClient:
+        def __init__(self, **kw):
+            self.beta = _t.SimpleNamespace(messages=FakeMessages())
+
+    import anthropic
+    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    out = g._claude_chat([{"role": "system", "content": "S"},
+                          {"role": "user", "content": "U"}], 0.3)
+    assert out == '{"ok": 1}'
+    assert seen["system"] == "S" and seen["messages"] == [{"role": "user", "content": "U"}]
+    assert seen["model"] == g.CLAUDE_MODEL and "temperature" not in seen
+    assert seen["fallbacks"] == "default"
+
+
+def test_claude_refusal_raises(monkeypatch):
+    import types as _t
+    import anthropic
+    import generator as g
+
+    class FakeClient:
+        def __init__(self, **kw):
+            self.beta = _t.SimpleNamespace(messages=_t.SimpleNamespace(
+                create=lambda **k: _t.SimpleNamespace(stop_reason="refusal", content=[])))
+
+    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    with pytest.raises(RuntimeError):
+        g._claude_chat([{"role": "user", "content": "U"}], 0.3)
+
+
+def test_gemini_prompt_mentions_references():
+    import image_gen
+    p = image_gen.gemini_prompt("child washes hands", has_room=True, has_style=True)
+    assert "Image 1 is a photo of the child's real room" in p
+    assert "Image 2 is the previous card" in p
+    assert "No text" in p
+
+
+def test_gemini_used_with_room_photo(monkeypatch, tmp_path):
+    import io as _io
+    from PIL import Image
+    import image_gen
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.delenv("DISABLE_IMAGE_API", raising=False)
+    monkeypatch.setattr(image_gen, "CACHE_DIR", tmp_path)
+    buf = _io.BytesIO()
+    Image.new("RGB", (300, 300), (200, 100, 50)).save(buf, "PNG")
+    png = buf.getvalue()
+    calls = []
+
+    def fake_gemini(prompt, room, ref):
+        calls.append((room, ref))
+        return png
+
+    monkeypatch.setattr(image_gen, "_generate_gemini", fake_gemini)
+    monkeypatch.setattr(image_gen, "_generate_hf", lambda *a: pytest.fail("HF не нужен"))
+    room = b"room-bytes"
+    p1 = image_gen.generate_step_image({"text": "Открой кран", "scene": "child opens tap"},
+                                       room_photo=room)
+    p2 = image_gen.generate_step_image({"text": "Открой кран", "scene": "child opens tap"})
+    assert p1 and p1.exists() and p2 and p1 != p2  # фото комнаты меняет ключ кэша
+    assert calls[0] == (room, None)
+
+
+def test_library_keeps_room_photo(monkeypatch, tmp_path):
+    import library as lib
+    monkeypatch.setattr(lib, "LIBRARY", tmp_path)
+    q = {"title": "Мыть руки", "steps": [{"text": "Открой кран"}, {"text": "Помой руки"}],
+         "room_bytes": b"\xff\xd8room"}
+    qid = lib.save_quest(q)
+    loaded = lib.load_quest(qid)
+    assert loaded["room_path"].endswith("room.jpg")
+    loaded["room_removed"] = True
+    lib.save_quest(loaded)
+    assert lib.load_quest(qid)["room_path"] == ""

@@ -3,3 +3,5 @@ edge-tts>=6.1
 python-dotenv
 pillow>=10.1
 pytest
+anthropic>=2.20
+google-genai>=3.0

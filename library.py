@@ -65,6 +65,8 @@ def load_quest(qid: str) -> dict:
     data.setdefault("runs", 0)
     data.setdefault("seed", 0)
     data["id"] = qid
+    room = data.get("room_photo")
+    data["room_path"] = str(d / room) if room and (d / room).exists() else ""
     for i, s in enumerate(data["steps"]):
         for k in ("hint", "scene", "scene_ru", "emoji"):
             s.setdefault(k, "")
@@ -103,7 +105,16 @@ def save_quest(quest: dict) -> str:
     for f in d.glob("step_*"):  # убрать картинки удалённых шагов
         if f.name not in keep:
             f.unlink()
-    data = {k: v for k, v in quest.items() if k not in ("id", "steps")}
+    room_file = d / "room.jpg"
+    if quest.get("room_bytes"):
+        room_file.write_bytes(quest["room_bytes"])
+    elif quest.get("room_removed") and room_file.exists():
+        room_file.unlink()
+    has_room = room_file.exists() and not quest.get("room_removed")
+    skip = ("id", "steps", "room_bytes", "room_path", "room_removed", "room_photo")
+    data = {k: v for k, v in quest.items() if k not in skip}
+    if has_room:
+        data["room_photo"] = "room.jpg"
     data["steps"] = steps
     data.setdefault("created", time.strftime("%Y-%m-%d"))
     data["updated"] = time.strftime("%Y-%m-%d %H:%M")

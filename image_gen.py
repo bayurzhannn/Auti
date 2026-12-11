@@ -5,8 +5,13 @@
 для каждого шага. Плюс общий стиль, общее место действия и один seed на квест —
 поэтому все картинки квеста похожи друг на друга и показывают ровно одно действие.
 
-Провайдеры: Hugging Face FLUX.1-schnell → Pollinations.ai (бесплатно) →
-локальная карточка с текстом (рисуется Pillow, работает всегда, без интернета).
+Провайдеры: Gemini (лучшее качество, нужен GEMINI_API_KEY) → Hugging Face
+FLUX.1-schnell → Pollinations.ai (бесплатно) → локальная карточка с текстом
+(рисуется Pillow, работает всегда, без интернета).
+
+Gemini умеет принимать картинки-образцы:
+  • фото комнаты ребёнка — сцена рисуется в его настоящей комнате;
+  • картинка первого шага — на всех шагах тот же ребёнок и тот же стиль.
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ load_dotenv(BASE_DIR / ".env")
 
 CACHE_DIR = BASE_DIR / "illustrations" / "generated"
 IMG_SIZE = int(os.getenv("IMG_SIZE", "768"))
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
 HF_IMAGE_MODEL = os.getenv("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell")
 
 STYLE = (
@@ -151,8 +157,9 @@ def seed_for(title: str, variant: int = 0) -> int:
     return int(hashlib.sha256(f"{title}|{variant}".encode()).hexdigest()[:8], 16) % 1_000_000
 
 
-def _cache_path(prompt: str, seed: int) -> Path:
-    h = hashlib.sha256(f"{prompt}|{seed}|{IMG_SIZE}".encode()).hexdigest()[:20]
+def _cache_path(prompt: str, seed: int, refs: list[bytes] | None = None) -> Path:
+    ref_hash = "|".join(hashlib.sha256(r).hexdigest()[:12] for r in refs or [])
+    h = hashlib.sha256(f"{prompt}|{seed}|{IMG_SIZE}|{ref_hash}".encode()).hexdigest()[:20]
     return CACHE_DIR / f"{h}.jpg"
 
 
@@ -164,6 +171,69 @@ def _is_image(data: bytes | None) -> bool:
 def _get(req: urllib.request.Request, timeout: int) -> bytes:
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+
+
+LAST_ERROR: dict[str, str] = {}  # последняя ошибка сервиса — показываем родителю
+
+
+def _read_ref(ref) -> bytes | None:
+    if ref is None:
+        return None
+    if isinstance(ref, (bytes, bytearray)):
+        return bytes(ref) or None
+    p = Path(ref)
+    return p.read_bytes() if str(ref) and p.is_file() else None
+
+
+def gemini_prompt(prompt: str, has_room: bool, has_style: bool) -> str:
+    """Текст для Gemini: что нарисовать и как использовать картинки-образцы."""
+    lines = [f"Draw one illustration for a visual schedule card for an autistic child: {prompt}."]
+    n = 1
+    if has_room:
+        lines.append(f"Image {n} is a photo of the child's real room. Draw the scene in THIS room: "
+                     "keep the same furniture, layout, wall and floor colors, so the child recognises "
+                     "the place, but redraw it in the requested style and remove clutter.")
+        n += 1
+    if has_style:
+        lines.append(f"Image {n} is the previous card of the same schedule. Keep the same child "
+                     "(face, hair, clothes), the same drawing style and colors.")
+    lines.append("Show exactly one action, large and in the center. Square image. "
+                 "No text, letters or numbers anywhere in the picture.")
+    return "\n".join(lines)
+
+
+def _generate_gemini(prompt: str, room: bytes | None, style_ref: bytes | None) -> bytes | None:
+    """Gemini image model через официальный SDK google-genai."""
+    if not os.getenv("GEMINI_API_KEY"):
+        return None
+    try:
+        from google import genai
+        from google.genai import types
+        from PIL import Image
+
+        client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        contents: list = [gemini_prompt(prompt, bool(room), bool(style_ref))]
+        for ref in (room, style_ref):
+            if ref:
+                img = Image.open(io.BytesIO(ref)).convert("RGB")
+                img.thumbnail((1024, 1024))
+                contents.append(img)
+        resp = client.models.generate_content(
+            model=GEMINI_IMAGE_MODEL,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+                image_config=types.ImageConfig(aspect_ratio="1:1", image_size="1K"),
+            ),
+        )
+        for part in resp.parts or []:
+            if part.inline_data is not None and part.inline_data.data:
+                LAST_ERROR.pop("Gemini", None)
+                return part.inline_data.data
+        LAST_ERROR["Gemini"] = "модель не вернула картинку"
+    except Exception as e:  # неверный ключ, лимит, сеть
+        LAST_ERROR["Gemini"] = str(e)[:300]
+    return None
 
 
 def _generate_hf(prompt: str, seed: int) -> bytes | None:
@@ -218,18 +288,25 @@ def _generate_pollinations(prompt: str, seed: int) -> bytes | None:
 
 
 def generate_step_image(step: dict | str, tags: list[str] | None = None, *, setting: str = "",
-                        seed: int = 0, style: str = STYLE) -> Path | None:
-    """Сгенерировать (или взять из кэша) картинку шага. None — если сервисы недоступны."""
+                        seed: int = 0, style: str = STYLE, room_photo=None,
+                        style_ref=None) -> Path | None:
+    """Сгенерировать (или взять из кэша) картинку шага. None — если сервисы недоступны.
+
+    room_photo — фото комнаты (путь или байты), style_ref — картинка первого шага.
+    Оба используются только Gemini; другие сервисы рисуют по тексту.
+    """
     if isinstance(step, str):  # старый вызов generate_step_image(text, tags)
         step = {"text": step, "tags": tags or []}
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     prompt = build_prompt(step, setting, style)
-    cache = _cache_path(prompt, seed)
+    room, ref = _read_ref(room_photo), _read_ref(style_ref)
+    cache = _cache_path(prompt, seed, [r for r in (room, ref) if r])
     if cache.exists():
         return cache
     if os.getenv("DISABLE_IMAGE_API", "").lower() in ("1", "true", "yes"):
         return None
-    data = _generate_hf(prompt, seed) or _generate_pollinations(prompt, seed)
+    data = (_generate_gemini(prompt, room, ref) or _generate_hf(prompt, seed)
+            or _generate_pollinations(prompt, seed))
     if not data:
         return None
     try:  # нормализуем в JPEG, чтобы любой формат открывался везде

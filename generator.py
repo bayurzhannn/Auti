@@ -7,8 +7,8 @@
     scene_ru  — то же описание по-русски, чтобы родитель видел, что будет нарисовано;
     emoji     — значок шага.
 
-Порядок провайдеров: Groq → Hugging Face → Pollinations (бесплатно, без ключа) →
-готовые шаблоны. Поэтому приложение не ломается, если какой-то сервис недоступен.
+Порядок провайдеров: Claude (лучшее качество, нужен ANTHROPIC_API_KEY) → Groq →
+Hugging Face → Pollinations (бесплатно, без ключа) → готовые шаблоны. Поэтому приложение не ломается, если какой-то сервис недоступен.
 """
 from __future__ import annotations
 
@@ -25,6 +25,8 @@ import templates
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+CLAUDE_EFFORT = os.getenv("CLAUDE_EFFORT", "medium")
 GROQ_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
 HF_LLM_MODEL = os.getenv("HF_LLM_MODEL", "Qwen/Qwen2.5-72B-Instruct")
 MIN_STEPS, MAX_STEPS = 4, 8
@@ -112,8 +114,41 @@ def _openai_chat(url: str, key: str | None, model: str, messages: list[dict],
     return data["choices"][0]["message"]["content"]
 
 
+def _claude_chat(messages: list[dict], temperature: float) -> str:
+    """Шаги и сцены через Claude (официальный SDK anthropic).
+
+    temperature не передаём: у текущих моделей Claude её задавать нельзя.
+    Если модель отказалась отвечать, сервер сам повторит запрос на запасной модели
+    (fallbacks="default").
+    """
+    import anthropic
+
+    client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"),
+                                 timeout=120.0, max_retries=2)
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    convo = [{"role": m["role"], "content": m["content"]}
+             for m in messages if m["role"] in ("user", "assistant")]
+    resp = client.beta.messages.create(
+        model=CLAUDE_MODEL,
+        max_tokens=8000,
+        system=system,
+        messages=convo,
+        output_config={"effort": CLAUDE_EFFORT},
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+    )
+    if resp.stop_reason == "refusal":
+        raise RuntimeError("Claude отказался отвечать на этот запрос")
+    text = "".join(b.text for b in resp.content if b.type == "text")
+    if not text.strip():
+        raise RuntimeError("Claude вернул пустой ответ")
+    return text
+
+
 def _providers() -> list[tuple[str, callable]]:
     out = []
+    if os.getenv("ANTHROPIC_API_KEY"):
+        out.append(("Claude", _claude_chat))
     if os.getenv("GROQ_API_KEY"):
         out.append(("Groq", lambda m, t: _openai_chat(
             "https://api.groq.com/openai/v1/chat/completions",
@@ -280,8 +315,8 @@ def generate_quest(task: str, details: str = "", child: dict | None = None,
             q["source"] = "template"
             return _finalize(q)
         raise LLMUnavailable(
-            "Сервис генерации шагов сейчас недоступен. Добавьте GROQ_API_KEY в настройки "
-            "(бесплатно на console.groq.com) или выберите готовый квест из примеров.")
+            "Сервис генерации шагов сейчас недоступен. Добавьте ANTHROPIC_API_KEY (лучшее "
+            "качество) или GROQ_API_KEY в настройки, или выберите готовый квест из примеров.")
 
 
 def describe_step(text: str, setting: str = "", details: str = "") -> dict:
