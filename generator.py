@@ -11,8 +11,9 @@ load_dotenv(BASE_DIR / ".env")
 
 # local — модель работает локально (требует GPU).
 # api   — через Hugging Face Inference Providers (нужен HF_TOKEN).
-LLM_BACKEND = os.getenv("LLM_BACKEND", "api")
-LLM_MODEL = os.getenv("LLM_MODEL", "Qwen/Qwen2.5-72B-Instruct")
+# groq  — через Groq API (бесплатно, нужен GROQ_API_KEY).
+LLM_BACKEND = os.getenv("LLM_BACKEND", "groq")
+LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
 LIBRARY = BASE_DIR / os.getenv("LIBRARY_DIR", "library")
 
 SYSTEM_PROMPT = """Ты помогаешь ребёнку с расстройством аутистического спектра выполнить бытовую задачу.
@@ -74,18 +75,47 @@ def _chat_api(messages: list[dict], sample: bool) -> str:
 
     token = os.getenv("HF_TOKEN")
     if not token:
-        raise EnvironmentError(
-            "HF_TOKEN не найден. Создайте файл .env рядом с generator.py:\n"
-            "HF_TOKEN=hf_ваш_токен\n"
-            "Токен: https://huggingface.co/settings/tokens")
+        raise EnvironmentError("HF_TOKEN не найден в .env")
     resp = InferenceClient(api_key=token).chat_completion(
         model=LLM_MODEL, messages=messages, max_tokens=700,
         temperature=0.7 if sample else 0.0)
     return resp.choices[0].message.content
 
 
+def _chat_groq(messages: list[dict], sample: bool) -> str:
+    import urllib.request
+    token = os.getenv("GROQ_API_KEY")
+    if not token:
+        raise EnvironmentError(
+            "GROQ_API_KEY не найден в .env. "
+            "Получите бесплатный ключ: https://console.groq.com/keys")
+    body = json.dumps({
+        "model": LLM_MODEL,
+        "messages": messages,
+        "max_tokens": 700,
+        "temperature": 0.7 if sample else 0.0,
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions",
+        data=body,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "User-Agent": "NeuroStep/1.0 (compatible; Python/3.x)",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.loads(r.read())
+    return data["choices"][0]["message"]["content"]
+
+
 def split_task(task: str, details: str = "") -> list[dict]:
-    chat = _chat_api if LLM_BACKEND == "api" else _chat_local
+    if LLM_BACKEND == "groq":
+        chat = _chat_groq
+    elif LLM_BACKEND == "api":
+        chat = _chat_api
+    else:
+        chat = _chat_local
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": f"Задача: {task}\nДетали: {details or 'нет'}"},
@@ -120,4 +150,5 @@ def list_tasks() -> list[Path]:
 
 def load_task(d: Path) -> tuple[str, list[dict]]:
     data = json.loads((d / "steps.json").read_text(encoding="utf-8"))
-    return data["task"], data["steps"]
+    steps = [{"text": s["text"], "tags": s.get("tags", [])} for s in data["steps"]]
+    return data["task"], steps
