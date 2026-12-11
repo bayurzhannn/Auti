@@ -237,28 +237,22 @@ def _generate_gemini(prompt: str, room: bytes | None, style_ref: bytes | None) -
 
 
 def _generate_hf(prompt: str, seed: int) -> bytes | None:
+    """FLUX через Hugging Face Inference Providers (provider="auto" сам выбирает сервер)."""
     token = os.getenv("HF_TOKEN")
     if not token:
         return None
-    url = f"https://router.huggingface.co/hf-inference/models/{HF_IMAGE_MODEL}"
-    body = json.dumps({"inputs": prompt, "parameters": {
-        "num_inference_steps": 4, "width": IMG_SIZE, "height": IMG_SIZE, "seed": seed}}).encode()
-    req = urllib.request.Request(url, data=body, headers={
-        "Authorization": f"Bearer {token}", "Content-Type": "application/json",
-        "Accept": "image/jpeg", "User-Agent": "NeuroStep/2.0"})
-    for attempt in range(3):
-        try:
-            data = _get(req, 120)
-            if _is_image(data):
-                return data
-        except urllib.error.HTTPError as e:
-            if e.code in (400, 401, 402, 403, 404):  # токен, лимит или модель — повтор не поможет
-                return None
-        except urllib.error.URLError:
-            return None  # нет сети до сервиса
-        except Exception:
-            pass
-        time.sleep(4 * (attempt + 1))  # модель «просыпается»
+    try:
+        from huggingface_hub import InferenceClient
+        client = InferenceClient(provider=os.getenv("HF_PROVIDER", "auto"), api_key=token,
+                                 timeout=120)
+        img = client.text_to_image(prompt, model=HF_IMAGE_MODEL, width=IMG_SIZE,
+                                   height=IMG_SIZE, num_inference_steps=4, seed=seed)
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=92)
+        LAST_ERROR.pop("Hugging Face", None)
+        return buf.getvalue()
+    except Exception as e:  # токен без прав, лимит, сеть
+        LAST_ERROR["Hugging Face"] = str(e)[:300]
     return None
 
 

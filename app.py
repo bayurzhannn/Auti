@@ -98,6 +98,27 @@ def room_of(q: dict):
     return q.get("room_bytes") or q.get("room_path") or None
 
 
+def _explain(err: str) -> str:
+    e = err.lower()
+    if "429" in e or "quota" in e or "exhausted" in e or "402" in e or "credit" in e:
+        return "закончился бесплатный лимит (нужно подождать или включить оплату)"
+    if "403" in e or "permission" in e or "forbidden" in e:
+        return ("у токена нет нужных прав. Для Hugging Face создайте Fine-grained токен "
+                "с галочкой «Make calls to Inference Providers»")
+    if "401" in e or "invalid" in e or "unauthorized" in e:
+        return "ключ неверный — скопируйте его заново без пробелов"
+    return err[:200]
+
+
+def image_problem_text() -> str:
+    """Понятное объяснение, почему картинки не нарисовались."""
+    if not (os.getenv("GEMINI_API_KEY") or os.getenv("HF_TOKEN")):
+        return ("Не задан ни GEMINI_API_KEY, ни HF_TOKEN. Добавьте токен в Secrets "
+                "(Manage app → ⋮ → Settings → Secrets), сайт перезапустится сам.")
+    parts = [f"**{name}:** {_explain(err)}" for name, err in image_gen.LAST_ERROR.items()]
+    return "  \n".join(parts) if parts else "Сервисы картинок не ответили — попробуйте ещё раз."
+
+
 def gemini_on() -> bool:
     return bool(os.getenv("GEMINI_API_KEY"))
 
@@ -481,10 +502,9 @@ def screen_editor():
     if ss.pop("draft_need_images", False) or force:
         failed = generate_missing_images(q, force=force)
         if failed:
-            err = image_gen.LAST_ERROR.get("Gemini") if gemini_on() else None
             st.warning(f"{failed} картинок не удалось нарисовать — вместо них карточка с текстом. "
-                       "Нажмите «↻ Перерисовать» у шага, чтобы попробовать снова."
-                       + (f" Gemini ответил: {err}" if err else ""))
+                       "Нажмите «↻ Перерисовать» у шага, чтобы попробовать снова.\n\n"
+                       + image_problem_text())
 
     c1, c2 = st.columns([1, 4])
     with c1:
