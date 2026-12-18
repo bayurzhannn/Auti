@@ -117,10 +117,9 @@ def _chat_groq(messages: list[dict], sample: bool) -> str:
     return data["choices"][0]["message"]["content"]
 
 
-
 def available():
-    return (LLM_BACKEND == "local" or
-            bool(os.getenv({"groq": "GROQ_API_KEY", "api": "HF_TOKEN"}.get(LLM_BACKEND, "LLM_KEY"))))
+    key = {"groq": "GROQ_API_KEY", "api": "HF_TOKEN"}.get(LLM_BACKEND)
+    return LLM_BACKEND == "local" or bool(key and os.getenv(key))
 
 
 def request(system, content, parse):
@@ -160,4 +159,3 @@ def describe(text: str) -> str:
     validate_step(text)
     return request('Верни только JSON {"image_prompt":"..."}. ' + SCENE, {"text": text},
                    lambda raw: scene(json.loads(raw)["image_prompt"]))
-

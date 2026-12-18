@@ -41,4 +41,3 @@ def atomic_write(path: Path, data: bytes):
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
-

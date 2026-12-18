@@ -106,8 +106,9 @@ def stats(d, counter=None):
         _check(d)
         path = d / "stats.json"
         values = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+        if not isinstance(values, dict) or not all(isinstance(v, int) for v in values.values()):
+            raise ValueError("Не удалось прочитать статистику.")
         if counter:
             values[counter] = values.get(counter, 0) + 1
             atomic_write(path, json.dumps(values).encode())
         return values
-

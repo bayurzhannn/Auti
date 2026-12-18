@@ -79,14 +79,15 @@ def checked(data):
 def local(step, seed, warning=""):
     path = match_illustration(step.get("tags", []), step["text"])
     if path == PLACEHOLDER:
-        return Picture(path, "placeholder", seed, warning="Подходящей картинки нет. Измените шаг или загрузите свою.")
+        return Picture(path, "placeholder", seed,
+                       warning="Подходящей картинки нет. Измените шаг или загрузите свою.")
     return Picture(path, "local", seed, step.get("image_prompt", ""), warning)
 
 
 def generate_step_image(step, seed, *, offline=False):
     validate_step(step["text"])
     providers = [("HF_TOKEN", _generate_hf), ("POLLINATIONS_API_KEY", _generate_pollinations)]
-    if offline or not any(os.getenv(key) for key, _ in providers):
+    if offline or (not step.get("image_prompt") and not any(os.getenv(key) for key, _ in providers)):
         log.info("Local mode or no image credentials")
         return local(step, seed)
     try:
@@ -102,6 +103,9 @@ def generate_step_image(step, seed, *, offline=False):
             return Picture(path, "cache", seed, description)
         except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
             failure("cache", exc)
+    if not any(os.getenv(key) for key, _ in providers):
+        log.info("No image credentials, matching locally")
+        return local(step, seed)
     deadline = time.monotonic() + 32
     warning = "Сервисы картинок недоступны. Выбрана местная картинка."
     for key, generate in providers:
@@ -129,4 +133,3 @@ def generate_step_image(step, seed, *, offline=False):
                 if attempt == 0:
                     time.sleep(0.25)
     return local(step, seed, warning)
-

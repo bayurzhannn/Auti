@@ -50,4 +50,3 @@ def match_illustration(tags: list[str], text=""):
             failure("local image", exc)
     log.info("No matching local illustration, using placeholder")
     return PLACEHOLDER
-

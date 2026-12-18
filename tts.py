@@ -27,7 +27,9 @@ def speak_step(text: str) -> Path | None:
     try:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         if path.exists() and path.stat().st_size > 512:
-            return path
+            with path.open("rb") as src:
+                if src.read(1):
+                    return path
         with TemporaryDirectory(dir=CACHE_DIR) as folder:
             temp = Path(folder) / "voice.mp3"
             asyncio.run(asyncio.wait_for(_generate(text, temp), timeout=7))
@@ -42,4 +44,3 @@ def speak_step(text: str) -> Path | None:
 
 async def _generate(text, path):
     await edge_tts.Communicate(text, VOICE, rate=RATE).save(str(path))
-
