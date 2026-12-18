@@ -1,0 +1,113 @@
+"""File library. Stage all pictures before replacing a quest, including reorders."""
+import json
+import os
+import re
+import shutil
+from pathlib import Path
+from threading import RLock
+from uuid import uuid4
+
+from PIL import Image
+
+from common import BASE_DIR, atomic_write
+
+LIBRARY = BASE_DIR / os.getenv("LIBRARY_DIR", "library")
+_lock = RLock()
+
+
+def slug(task: str) -> str:
+    name = re.sub(r"[^\w\s-]", "", task.lower()).strip()
+    return re.sub(r"\s+", "_", name)[:40] or "task"
+
+
+def list_tasks() -> list[Path]:
+    with _lock:
+        return sorted((p for p in LIBRARY.glob("*") if not p.name.startswith(".")
+                       and not p.is_symlink() and (p / "steps.json").is_file()),
+                      key=lambda p: (p / "steps.json").stat().st_mtime_ns, reverse=True)
+
+
+def load_task(d: Path) -> tuple[str, list[dict]]:
+    with _lock:
+        data = json.loads((d / "steps.json").read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("task"), str) or not isinstance(data.get("steps"), list) or not data["steps"]:
+        raise ValueError("Повреждённый квест")
+    steps = []
+    for s in data["steps"]:
+        if not isinstance(s, dict) or not isinstance(s.get("text"), str) or not s["text"].strip():
+            raise ValueError("Повреждённый шаг")
+        tags = s.get("tags")
+        steps.append({**s, "tags": tags if isinstance(tags, list) else []})
+    return data["task"], steps
+
+
+def _check(d):
+    if d not in list_tasks() or d.resolve().parent != LIBRARY.resolve():
+        raise ValueError("Квест больше недоступен.")
+
+
+def save_task(task: str, steps: list[dict], images=None, directory=None) -> Path:
+    with _lock:
+        LIBRARY.mkdir(parents=True, exist_ok=True)
+        d = directory or LIBRARY / slug(task)
+        if directory:
+            _check(d)
+        elif d.exists():
+            d = LIBRARY / (slug(task) + "_" + uuid4().hex[:8])
+        stage = LIBRARY / (".new-" + uuid4().hex)
+        backup = LIBRARY / (".old-" + uuid4().hex)
+        stage.mkdir()
+        try:
+            if directory:
+                # Keep unrelated older files and any locally recorded stats.
+                for f in d.iterdir():
+                    if f.is_file() and not re.fullmatch(r"step_\d+\.jpg|steps\.json", f.name):
+                        shutil.copyfile(f, stage / f.name)
+            if images is not None:
+                if len(steps) != len(images):
+                    raise ValueError("Не все иллюстрации готовы.")
+                for i, image in enumerate(images, 1):
+                    out = stage / f"step_{i}.jpg"
+                    with Image.open(image) as src:
+                        if src.format == "JPEG":
+                            shutil.copyfile(image, out)
+                        else:
+                            src.convert("RGB").save(out, quality=96, subsampling=0)
+            payload = json.dumps({"task": task, "steps": steps}, ensure_ascii=False, indent=2)
+            (stage / "steps.json").write_text(payload, encoding="utf8")
+            if directory:
+                d.rename(backup)
+            try:
+                stage.rename(d)
+            except OSError:
+                if directory:
+                    backup.rename(d)
+                raise
+            if directory:
+                # Preserve any subfolders from older versions.
+                for sub in backup.iterdir():
+                    if sub.is_dir():
+                        sub.rename(d / sub.name)
+                shutil.rmtree(backup)
+        finally:
+            if stage.exists():
+                shutil.rmtree(stage)
+        return d
+
+
+def delete_task(d):
+    with _lock:
+        _check(d)
+        d.rename(LIBRARY / (".deleted-" + uuid4().hex))
+
+
+def stats(d, counter=None):
+    with _lock:
+        _check(d)
+        path = d / "stats.json"
+        values = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+        if counter:
+            values[counter] = values.get(counter, 0) + 1
+            atomic_write(path, json.dumps(values).encode())
+        return values
+

@@ -1,6 +1,8 @@
-streamlit>=1.38
-huggingface_hub>=0.26
-edge-tts>=6.1
-python-dotenv
-pillow
-pytest
+streamlit>=1.52,<2
+huggingface_hub>=1.0,<3
+edge-tts>=7.2,<8
+python-dotenv>=1
+pillow>=11.3
+pymorphy3>=2.0.5,<3
+pytest>=8
+
