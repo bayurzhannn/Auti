@@ -1,0 +1,4 @@
+@font-face{font-family:Nunito;src:url("app/static/Nunito.ttf") format("truetype");font-weight:200 1000;font-display:swap}
+[data-testid="stHeader"],[data-testid="stToolbar"],#MainMenu,footer{display:none!important}
+.block-container{max-width:none!important;padding:0!important}
+[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"]{gap:0}

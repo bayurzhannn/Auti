@@ -1,523 +1,410 @@
-﻿"""NeuroStep MVP — visual quest app for children with ASD."""
-import concurrent.futures
+"""NeuroStep — Streamlit session controller. Workers never touch session state."""
+import base64
+import io
 import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from uuid import uuid4
 
 import streamlit as st
+from PIL import Image
 
-import generator as g
-from matcher import match_illustration
-from tts import speak_step
+import demo
+import generator
+import image_gen as art
+import library
+import tts
+from common import BASE_DIR, atomic_write, failure
+from schedule import schedule_pdf
+from matcher import BASE, PLACEHOLDER, load_index, normalized
+from validation import validate_step, validate_task
 
-st.set_page_config(
-    page_title="NeuroStep",
-    page_icon="🧩",
-    layout="centered",
-    initial_sidebar_state="collapsed",
-)
+STATIC = BASE_DIR / "static"
+st.set_page_config(page_title="NeuroStep", layout="wide", page_icon=str(STATIC / "star.svg"))
 
-# ── Global CSS ──────────────────────────────────────────────────────────────
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
 
-html, body, [class*="css"] {
-    font-family: 'Nunito', sans-serif !important;
-}
+def asset(name):
+    return (STATIC / name).read_text(encoding="utf8")
 
-/* Page background */
-.stApp {
-    background: linear-gradient(135deg, #667eea22 0%, #764ba222 50%, #f093fb11 100%);
-    min-height: 100vh;
-}
 
-/* Main container */
-.block-container {
-    max-width: 680px !important;
-    padding-top: 1.5rem !important;
-    padding-bottom: 3rem !important;
-}
-
-/* Hide default streamlit chrome */
-#MainMenu, footer, header {visibility: hidden;}
-
-/* ── Buttons ── */
-div.stButton > button {
-    font-family: 'Nunito', sans-serif !important;
-    font-weight: 800;
-    font-size: 20px;
-    padding: 14px 24px;
-    border-radius: 20px;
-    border: none;
-    width: 100%;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-    cursor: pointer;
-}
-div.stButton > button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(0,0,0,0.15);
-}
-div.stButton > button:active { transform: translateY(0); }
-
-/* Primary action button */
-div[data-testid="stButton"]:has(button[kind="primary"]) > button,
-div.stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #667eea, #764ba2);
-    color: white;
-}
-
-/* ── Cards ── */
-.ns-card {
-    background: white;
-    border-radius: 24px;
-    padding: 28px;
-    margin: 12px 0;
-    box-shadow: 0 4px 20px rgba(102,126,234,0.12);
-    border: 2px solid rgba(102,126,234,0.08);
-}
-
-/* ── Home screen ── */
-.ns-logo {
-    text-align: center;
-    font-size: 56px;
-    margin: 8px 0 4px;
-    line-height: 1;
-}
-.ns-title {
-    text-align: center;
-    font-size: 36px;
-    font-weight: 900;
-    background: linear-gradient(135deg, #667eea, #764ba2);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin: 0 0 4px;
-}
-.ns-subtitle {
-    text-align: center;
-    font-size: 17px;
-    color: #888;
-    margin: 0 0 24px;
-}
-
-/* Saved quest button */
-.ns-quest-btn button {
-    background: linear-gradient(135deg, #f093fb22, #f5576c11) !important;
-    border: 2px solid #f093fb66 !important;
-    color: #5a3fa0 !important;
-    text-align: left !important;
-    font-size: 18px !important;
-}
-.ns-quest-btn button:hover {
-    background: linear-gradient(135deg, #f093fb44, #f5576c22) !important;
-    border-color: #f093fb !important;
-}
-
-/* New quest form */
-.ns-form-card {
-    background: white;
-    border-radius: 24px;
-    padding: 24px;
-    box-shadow: 0 4px 20px rgba(102,126,234,0.10);
-}
-.stTextInput input {
-    border-radius: 14px !important;
-    border: 2px solid #e0e0e0 !important;
-    font-size: 17px !important;
-    padding: 12px 16px !important;
-    font-family: 'Nunito', sans-serif !important;
-    transition: border-color 0.2s;
-}
-.stTextInput input:focus {
-    border-color: #667eea !important;
-    box-shadow: 0 0 0 3px rgba(102,126,234,0.15) !important;
-}
-
-/* ── Player screen ── */
-.ns-step-label {
-    font-size: 15px;
-    font-weight: 700;
-    color: #667eea;
-    text-align: center;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    margin-bottom: 4px;
-}
-.ns-step-text {
-    font-size: 36px;
-    font-weight: 900;
-    text-align: center;
-    color: #2d1b69;
-    line-height: 1.25;
-    margin: 16px 0 20px;
-}
-.ns-img-wrap {
-    display: flex;
-    justify-content: center;
-    margin: 12px 0;
-}
-.ns-img-wrap img {
-    border-radius: 24px;
-    box-shadow: 0 8px 32px rgba(102,126,234,0.18);
-    max-height: 320px;
-    object-fit: cover;
-}
-
-/* Progress dots */
-.ns-dots {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-    margin: 16px 0 8px;
-}
-.ns-dot {
-    width: 10px; height: 10px;
-    border-radius: 50%;
-    background: #e0e0f0;
-}
-.ns-dot.active { background: #667eea; transform: scale(1.3); }
-.ns-dot.done   { background: #a78bfa; }
-
-/* Done button */
-.ns-done-btn button {
-    background: linear-gradient(135deg, #43e97b, #38f9d7) !important;
-    color: #1a4a3a !important;
-    font-size: 24px !important;
-    padding: 18px !important;
-    border-radius: 24px !important;
-}
-
-/* Audio button */
-.ns-audio-btn button {
-    background: linear-gradient(135deg, #667eea, #764ba2) !important;
-    color: white !important;
-    font-size: 18px !important;
-    border-radius: 20px !important;
-}
-
-/* Back button */
-.ns-back-btn button {
-    background: #f5f5ff !important;
-    color: #667eea !important;
-    border: 2px solid #e0e0ff !important;
-    font-size: 17px !important;
-}
-
-/* ── Finale ── */
-.ns-finale {
-    text-align: center;
-    padding: 32px 16px;
-}
-.ns-finale-emoji { font-size: 80px; margin-bottom: 8px; }
-.ns-finale-title {
-    font-size: 40px;
-    font-weight: 900;
-    background: linear-gradient(135deg, #f093fb, #f5576c);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin: 8px 0;
-}
-.ns-finale-sub { font-size: 20px; color: #888; margin: 4px 0 24px; }
-
-/* Section headers */
-.ns-section {
-    font-size: 13px;
-    font-weight: 800;
-    color: #aaa;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-    margin: 20px 0 10px;
-}
-
-/* Spinner override */
-.stSpinner > div { border-top-color: #667eea !important; }
-</style>
-""", unsafe_allow_html=True)
-
+st.html(STATIC / "shell.css")
+view = st.components.v2.component("neurostep", html='<main lang="ru"></main>',
+                                  js=asset("view.js"), css=asset("style.css"))
 ss = st.session_state
 
+
 @st.cache_resource
-def _get_executor():
-    return concurrent.futures.ThreadPoolExecutor(max_workers=4)
-if "screen" not in ss:
-    ss.screen = "home"
+def pool():
+    return ThreadPoolExecutor(max_workers=12, thread_name_prefix="quest")
 
 
-def _dots_html(total: int, current: int) -> str:
-    dots = []
-    for i in range(total):
-        if i < current:
-            dots.append('<div class="ns-dot done"></div>')
-        elif i == current:
-            dots.append('<div class="ns-dot active"></div>')
-        else:
-            dots.append('<div class="ns-dot"></div>')
-    return f'<div class="ns-dots">{"".join(dots)}</div>'
+@st.cache_data(max_entries=120, show_spinner=False)
+def encode(path, stamp, small):
+    with Image.open(path) as im:
+        im.thumbnail((380, 380) if small else (1024, 1024))
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, "JPEG", quality=92)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def _get_image(step: dict) -> str:
-    """Return image path: generated > matched > placeholder."""
-    tags = step.get("tags", [])
-    text = step.get("text", "")
-    # Try generated image first (if token available)
+def picture(path, small=False):
     try:
-        from image_gen import generate_step_image
-        gen = generate_step_image(text, tags)
-        if gen:
-            return str(gen)
-    except Exception:
-        pass
-    return str(match_illustration(tags))
+        return encode(path, path.stat().st_mtime_ns, small)
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        failure("read picture", exc)
+        return encode(PLACEHOLDER, 0, small)
 
 
-# ── HOME ──────────────────────────────────────────────────────────────────────
-def screen_home():
-    st.markdown('<div class="ns-logo">🧩</div>', unsafe_allow_html=True)
-    st.markdown('<div class="ns-title">NeuroStep</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="ns-subtitle">Пошаговые квесты для детей</div>',
-        unsafe_allow_html=True,
-    )
-
-    # Saved quests
-    saved = g.list_tasks()
-    if saved:
-        st.markdown('<div class="ns-section">📂 Готовые квесты</div>', unsafe_allow_html=True)
-        for d in saved:
-            title, steps = g.load_task(d)
-            with st.container():
-                st.markdown('<div class="ns-quest-btn">', unsafe_allow_html=True)
-                if st.button(f"▶  {title}", key=f"sq_{d.name}", use_container_width=True):
-                    ss.steps = steps
-                    ss.task_title = title
-                    ss.current_step = 0
-                    ss.screen = "loading"
-                    ss.pop("img_futures", None)
-                    st.rerun()
-                st.markdown("</div>", unsafe_allow_html=True)
-
-    # New quest
-    st.markdown('<div class="ns-section">✨ Новый квест</div>', unsafe_allow_html=True)
-    with st.container():
-        st.markdown('<div class="ns-form-card">', unsafe_allow_html=True)
-        task = st.text_input(
-            "Задача",
-            placeholder="Почистить зубы / Собрать рюкзак / Поход к врачу",
-            label_visibility="collapsed",
-        )
-        details = st.text_input(
-            "Детали",
-            placeholder="Доп. детали — цвет щётки, особенности… (необязательно)",
-            label_visibility="collapsed",
-        )
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    if st.button("✨ Создать квест", disabled=not task, use_container_width=True, type="primary"):
-        with st.spinner("Составляю шаги…"):
-            try:
-                ss.steps = g.split_task(task, details)
-                ss.task_title = task
-                ss.current_step = 0
-                ss.screen = "preview"
-                st.rerun()
-            except Exception as e:
-                st.error(f"Не получилось составить шаги: {e}")
+def home():
+    for future in ss.get("jobs", {}).values():
+        future.cancel()
+    ss.update(screen="home", error="", jobs={}, title="", details="", directory=None,
+              steps=[], images={}, seed=art.new_seed(), auto=True, notice="", choices={},
+              index=0, revision=uuid4().hex, audio=None)
 
 
-# ── LOADING (pre-generate images in background) ───────────────────────────────
-def screen_loading():
-    steps = ss.get("steps", [])
-    total = len(steps)
-    if not total:
-        ss.screen = "player"
-        st.rerun()
-        return
+def row(step):
+    return {**step, "id": uuid4().hex}
 
-    # Submit all generation jobs on first run
-    if "img_futures" not in ss:
-        ex = _get_executor()
-        ss.img_futures = {i: ex.submit(_get_image, s) for i, s in enumerate(steps)}
 
-    done = sum(1 for f in ss.img_futures.values() if f.done())
+def label(step):
+    return {k: step[k] for k in ("text", "tags", "image_prompt", "seed", "source") if k in step}
 
-    st.markdown(
-        "<div style='text-align:center;padding:40px 0'>", unsafe_allow_html=True
-    )
-    st.markdown("### 🖼️ Подготовка картинок...", unsafe_allow_html=True)
-    st.progress(done / total)
-    st.markdown(
-        f"<div style='text-align:center;font-size:20px;color:#667eea'>"        f"<b>{done}</b> из <b>{total}</b></div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown("</div>", unsafe_allow_html=True)
 
-    if done < total:
-        time.sleep(1)
-        st.rerun()
+def open_quest(choice):
+    home()
+    if isinstance(choice, Path):
+        ss.directory = choice
+        ss.title, items = library.load_task(choice)
     else:
-        ss.pop("img_futures", None)
-        ss.screen = "player"
-        st.rerun()
+        ss.title, items = choice, demo.steps(choice)
+    ss.steps = [row(s) for s in items]
+    if isinstance(items[0].get("seed"), int):
+        ss.seed = items[0]["seed"]
+    for n, step in enumerate(ss.steps, 1):
+        file = choice / f"step_{n}.jpg" if ss.directory else BASE / load_index()[demo.QUESTS[choice][n-1]]["file"]
+        try:
+            with Image.open(file) as source:
+                source.verify()
+            ss.images[step["id"]] = file
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            fallback = art.local(step, ss.seed)
+            ss.images[step["id"]] = fallback.path
+            step["source"] = fallback.source
+            ss.notice = "В старом квесте нет части картинок. Проверьте местные замены."
+    ss.screen = "preview"
 
 
-# ── PREVIEW ───────────────────────────────────────────────────────────────────
-def screen_preview():
-    st.markdown(
-        '<div class="ns-title" style="font-size:28px">Проверьте шаги</div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        '<div class="ns-subtitle">Убедитесь, что всё понятно ребёнку. '
-        'Картинки генерируются автоматически.</div>',
-        unsafe_allow_html=True,
-    )
-
-    for i, s in enumerate(ss.steps):
-        with st.container():
-            st.markdown('<div class="ns-card">', unsafe_allow_html=True)
-            col_img, col_text = st.columns([1, 3])
-            with col_img:
-                with st.spinner(""):
-                    img_path = _get_image(s)
-                st.image(img_path, width=110)
-            with col_text:
-                st.markdown(
-                    f'<div style="font-size:13px;color:#aaa;font-weight:800;'
-                    f'letter-spacing:1px">ШАГ {i+1}</div>',
-                    unsafe_allow_html=True,
-                )
-                ss.steps[i]["text"] = st.text_input(
-                    f"step_{i}",
-                    s["text"],
-                    key=f"edit_{i}",
-                    label_visibility="collapsed",
-                )
-            st.markdown("</div>", unsafe_allow_html=True)
-
-    st.write("")
-    col_a, col_b = st.columns(2)
-    with col_a:
-        st.markdown('<div class="ns-back-btn">', unsafe_allow_html=True)
-        if st.button("← Назад", use_container_width=True):
-            ss.screen = "home"
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-    with col_b:
-        if st.button("▶ Начать квест", use_container_width=True, type="primary"):
-            g.save_task(ss.task_title, ss.steps)
-            ss.current_step = 0
-            ss.screen = "loading"
-            ss.pop("img_futures", None)
-            st.rerun()
-
-
-# ── PLAYER ────────────────────────────────────────────────────────────────────
-def screen_player():
-    if "steps" not in ss or not ss.steps:
-        ss.screen = "home"
-        st.rerun()
-        return
-
-    steps = ss.steps
-    i = ss.current_step
-
-    if i >= len(steps):
-        ss.screen = "finale"
-        st.rerun()
-        return
-
-    total = len(steps)
-
-    # Header: task title + step counter
-    st.markdown(
-        f'<div class="ns-step-label">{ss.get("task_title", "Квест")} · '
-        f'Шаг {i+1} из {total}</div>',
-        unsafe_allow_html=True,
-    )
-
-    # Progress dots
-    st.markdown(_dots_html(total, i), unsafe_allow_html=True)
-
-    # Progress bar (slim)
-    st.progress((i) / total)
-
-    # Illustration
-    with st.container():
-        st.markdown('<div class="ns-card" style="padding:16px">', unsafe_allow_html=True)
-        img_path = _get_image(steps[i])
-        st.image(img_path, use_container_width=True)
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    # Step text
-    st.markdown(
-        f'<div class="ns-step-text">{steps[i]["text"]}</div>',
-        unsafe_allow_html=True,
-    )
-
-    # Buttons row
-    audio_path = speak_step(steps[i]["text"])
-    if audio_path:
-        col1, col2 = st.columns([1, 2])
-        with col1:
-            st.markdown('<div class="ns-audio-btn">', unsafe_allow_html=True)
-            if st.button("🔊", use_container_width=True):
-                st.audio(str(audio_path))
-            st.markdown("</div>", unsafe_allow_html=True)
-        with col2:
-            st.markdown('<div class="ns-done-btn">', unsafe_allow_html=True)
-            if st.button("✅  Готово!", use_container_width=True):
-                ss.current_step += 1
-                st.rerun()
-            st.markdown("</div>", unsafe_allow_html=True)
+def create(event):
+    ss.title, ss.details = event["title"].strip(), event["details"].strip()
+    validate_task(ss.title, ss.details)
+    example = demo.find(ss.title)
+    if example and not ss.details and not generator.available():
+        open_quest(example)
+    elif not generator.available():
+        raise ValueError("Для произвольных задач добавьте ключ ИИ в .env. Без ключа выберите готовую задачу без деталей или составьте шаги вручную.")
     else:
-        st.markdown('<div class="ns-done-btn">', unsafe_allow_html=True)
-        if st.button("✅  Готово!", use_container_width=True):
-            ss.current_step += 1
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    # Back link
-    if st.button("← На главную", use_container_width=False):
-        ss.screen = "home"
-        st.rerun()
+        ss.jobs = {"plan": pool().submit(generator.split_task, ss.title, ss.details)}
+        ss.screen = "loading"
+        ss.deadline = time.monotonic() + 22
 
 
-# ── FINALE ────────────────────────────────────────────────────────────────────
-def screen_finale():
-    st.balloons()
-    st.markdown("""
-    <div class="ns-finale">
-        <div class="ns-finale-emoji">🏆</div>
-        <div class="ns-finale-title">Молодец!</div>
-        <div class="ns-finale-sub">Ты справился со всеми шагами! 🎉</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown(
-        f'<div style="text-align:center;font-size:40px;margin:12px 0">⭐⭐⭐</div>',
-        unsafe_allow_html=True,
-    )
-
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown('<div class="ns-back-btn">', unsafe_allow_html=True)
-        if st.button("🔄 Ещё раз", use_container_width=True):
-            ss.current_step = 0
-            ss.screen = "player"
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-    with col2:
-        if st.button("🏠 На главную", use_container_width=True, type="primary"):
-            ss.screen = "home"
-            if "steps" in ss:
-                del ss.steps
-            st.rerun()
+def sync(event):
+    # Only accept identifiers already issued to this session. Paths stay server-side.
+    old = {s["id"]: s for s in ss.steps}
+    title, inputs = event["title"].strip(), event["rows"]
+    if not 1 <= len(inputs) <= max(8, len(old)):
+        raise ValueError("Оставьте от одного до восьми шагов.")
+    updated = []
+    for entry in inputs:
+        step = old.pop(entry["id"], None)
+        text = entry["text"].strip()
+        if not step or step["text"] != text:
+            step = row({"text": text, "tags": text.split()})
+            for sample in load_index().values():
+                if normalized(sample["text"]) == normalized(text):
+                    step.update({k: sample[k] for k in ("tags", "image_prompt")})
+                    break
+        updated.append(step)
+    ss.title, ss.steps = title, updated
+    ss.images = {s["id"]: ss.images[s["id"]] for s in updated if s["id"] in ss.images}
+    validate_task(ss.title)
 
 
-# ── ROUTER ────────────────────────────────────────────────────────────────────
-screens = {
-    "home": screen_home,
-    "loading": screen_loading,
-    "preview": screen_preview,
-    "player": screen_player,
-    "finale": screen_finale,
-}
-screens.get(ss.screen, screen_home)()
+def check_steps():
+    for n, step in enumerate(ss.steps, 1):
+        try:
+            validate_step(step["text"])
+        except ValueError as exc:
+            raise ValueError(f"Шаг {n}. {exc}") from None
+
+
+def prepare(redraw=None):
+    check_steps()
+    ss.notice = ""
+    ss.deadline = time.monotonic() + 34
+    for i, step in enumerate(ss.steps):
+        if redraw is not None and i != redraw:
+            continue
+        if i == redraw or step["id"] not in ss.images or step.get("source") == "placeholder":
+            seed = art.new_seed() if i == redraw else ss.seed
+            ss.jobs[step["id"]] = pool().submit(art.generate_step_image, label(step), seed)
+    if ss.jobs:
+        ss.screen = "loading"
+
+
+def poll():
+    expired = time.monotonic() >= ss.deadline
+    if "plan" in ss.jobs:
+        job = ss.jobs["plan"]
+        if not expired and not job.done():
+            return
+        ss.jobs.clear()
+        ss.screen = "create"
+        if not job.done():
+            job.cancel()
+            raise ValueError("ИИ не ответил вовремя. Попробуйте ещё раз.")
+        ss.steps = [row(item) for item in job.result()]
+        ss.screen = "preview"
+        return
+    for step in ss.steps:
+        key = step["id"]
+        job = ss.jobs.get(key)
+        if not job or (not expired and not job.done()):
+            continue
+        del ss.jobs[key]
+        try:
+            if not job.done():
+                job.cancel()
+                raise TimeoutError()
+            result = job.result()
+        except Exception as exc:
+            failure("render", exc)
+            result = art.local(step, ss.seed, "Не удалось дождаться картинки.")
+        step["retry"] = bool(result.warning)
+        if result.warning:
+            ss.notice = result.warning
+        if key in ss.images and ss.images[key] != PLACEHOLDER and (result.warning or result.source == "local"):
+            step["retry"] = True
+            ss.notice = "Новой картинки нет. Сохранили прежнюю. Проверьте ключи или выберите свой файл."
+            continue
+        ss.images[key] = result.path
+        step.update(seed=result.seed, source=result.source)
+        if result.prompt:
+            step["image_prompt"] = result.prompt
+    if not ss.jobs:
+        ss.screen = "preview"
+
+
+def upload(index, payload):
+    step = ss.steps[index]
+    validate_step(step["text"])
+    try:
+        if len(payload) > 8_000_000:
+            raise ValueError()
+        image = art.checked(base64.b64decode(payload, validate=True))
+        buf = io.BytesIO()
+        image.save(buf, "JPEG", quality=95)
+    except (ValueError, OSError, Image.DecompressionBombError):
+        raise ValueError("Выберите корректную картинку PNG или JPEG.") from None
+    path = art.CACHE_DIR / (uuid4().hex + ".jpg")
+    atomic_write(path, buf.getvalue())
+    step.update(source="upload", retry=False)
+    ss.images[step["id"]] = path
+    ss.notice = ""
+
+
+def record(name):
+    if ss.directory:
+        try:
+            library.stats(ss.directory, name)
+        except (ValueError, OSError, TypeError) as exc:
+            failure("stats", exc)
+
+
+def start_voice():
+    ss.audio = (pool().submit(tts.speak_step, ss.steps[ss.index]["text"])
+                if tts.ENABLED else None)
+    ss.voice_id = uuid4().hex
+
+
+def save(play):
+    check_steps()
+    if any(step["id"] not in ss.images for step in ss.steps):
+        prepare()
+        return
+    if any(s.get("source") == "placeholder" or ss.images[s["id"]] == PLACEHOLDER for s in ss.steps):
+        raise ValueError("Замените пустые карточки перед показом ребёнку.")
+    files = [ss.images[s["id"]] for s in ss.steps]
+    if not ss.directory or ss.original != snapshot():
+        ss.directory = library.save_task(ss.title, [label(s) for s in ss.steps], files, ss.directory)
+        ss.images = {s["id"]: ss.directory / f"step_{n}.jpg" for n, s in enumerate(ss.steps, 1)}
+        ss.original = snapshot()
+    ss.notice = "Квест сохранён." if not play else ""
+    if play:
+        ss.index = 0
+        ss.audio = None
+        ss.screen = "player"
+        if ss.auto:
+            start_voice()
+
+
+def snapshot():
+    return (ss.title, [label(s) for s in ss.steps])
+
+
+def dispatch(event):
+    action = event["action"]
+    if action == "home":
+        home()
+        return
+    if action == "tick":
+        if ss.screen == "loading":
+            poll()
+        return
+    ss.error = ""
+    if ss.screen == "home":
+        if action == "new":
+            ss.screen = "create"
+        elif action == "open":
+            open_quest(ss.choices[event["choice"]])
+            ss.original = None if ss.notice else snapshot()
+    elif ss.screen == "create":
+        if action == "manual":
+            ss.title = event["title"].strip()
+            validate_task(ss.title)
+            ss.steps = [row(dict(text="", tags=[])) for _ in range(5)]
+            ss.screen = "preview"
+        elif action == "create":
+            create(event)
+    elif ss.screen == "preview":
+        ss.notice = ""
+        if action == "delete" and ss.directory:
+            library.delete_task(ss.directory)
+            home()
+            return
+        sync(event)
+        ss.auto = bool(event["auto"])
+        if action == "redraw":
+            prepare(event["index"])
+        elif action == "upload":
+            upload(event["index"], event["file"])
+        elif action == "prepare":
+            prepare()
+        elif action == "print":
+            check_steps()
+            ss.download = base64.b64encode(schedule_pdf(ss.title, [s["text"] for s in ss.steps],
+                                                          [ss.images[s["id"]] for s in ss.steps])).decode()
+        elif action in ("save", "play"):
+            save(action == "play")
+    elif ss.screen == "player":
+        if action == "edit":
+            ss.screen = "preview"
+        elif action == "voice":
+            start_voice()
+        elif action in ("next", "previous"):
+            if event["index"] != ss.index:
+                return
+            if action == "previous":
+                record(f"back_{ss.index + 1}")
+            ss.index = max(0, ss.index + (1 if action == "next" else -1))
+            ss.audio = None
+            if ss.index == len(ss.steps):
+                record("complete")
+                ss.screen = "finale"
+            elif ss.auto:
+                start_voice()
+    elif ss.screen == "finale" and action == "again":
+        ss.index = 0
+        ss.audio = None
+        ss.screen = "player"
+        if ss.auto:
+            start_voice()
+
+
+def handle():
+    try:
+        event = ss.neuro.action
+        if event and event.get("revision") == ss.revision:
+            dispatch(event)
+    except (ValueError, RuntimeError) as exc:
+        failure("input", exc)
+        ss.error = str(exc) if type(exc) in (ValueError, RuntimeError) else "Проверьте введённые данные."
+    except Exception as exc:
+        failure("event", exc)
+        ss.error = "Не удалось выполнить действие. Проверьте файлы и повторите попытку."
+        if ss.screen == "loading":
+            ss.jobs = {}
+            ss.screen = "preview" if ss.steps else "create"
+
+
+def cards():
+    ss.choices = {}
+    result = []
+    for choice in [*library.list_tasks(), *demo.QUESTS]:
+        saved = isinstance(choice, Path)
+        try:
+            if saved:
+                name, items = library.load_task(choice)
+                first = choice / "step_1.jpg"
+                if not first.is_file():
+                    first = art.local(items[0], ss.seed).path
+            else:
+                name, items = choice, demo.steps(choice)
+                first = BASE / load_index()[demo.QUESTS[name][0]]["file"]
+            id = str(len(result))
+            ss.choices[id] = choice
+            result.append(dict(id=id, title=name, count=len(items), saved=saved, image=picture(first, True)))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            failure("library entry", exc)
+            ss.error = "Один из квестов повреждён. Остальные можно открыть."
+    return result
+
+
+def model():
+    out = dict(screen=ss.screen, title=ss.title, details=ss.details, notice=ss.notice,
+               revision=ss.revision, auto=ss.auto, enabled=tts.ENABLED, online=generator.available())
+    if ss.screen == "home":
+        out["cards"] = cards()
+    elif ss.screen == "loading":
+        out.update(planning="plan" in ss.jobs, pending=len(ss.jobs), total=len(ss.steps))
+    elif ss.screen == "preview":
+        out["rows"] = [dict(id=s["id"], text=s["text"], retry=s.get("retry", False),
+                            image=picture(ss.images[s["id"]], True) if s["id"] in ss.images else "",
+                            missing=s.get("source") == "placeholder" or ss.images.get(s["id"]) == PLACEHOLDER)
+                       for s in ss.steps]
+        out["saved"] = bool(ss.directory)
+        out["pdf"] = ss.pop("download", None)
+        try:
+            out["stats"] = library.stats(ss.directory) if ss.directory else {}
+        except (OSError, ValueError) as exc:
+            failure("stats", exc)
+            out["stats"] = {}
+            out["notice"] = "Статистика недоступна. Можно продолжить без неё."
+    elif ss.screen == "player":
+        step = ss.steps[ss.index]
+        out.update(index=ss.index, total=len(ss.steps), text=step["text"],
+                   image=picture(ss.images[step["id"]]), voice=ss.get("voice_id"))
+        if ss.audio:
+            if not ss.audio.done():
+                out["waiting"] = True
+            else:
+                try:
+                    path = ss.audio.result()
+                    out["sound"] = base64.b64encode(path.read_bytes()).decode() if path else ""
+                except Exception as exc:
+                    failure("voice file", exc)
+                    out["sound"] = ""
+    return dict(out, error=ss.error)
+
+
+if "revision" not in ss:
+    home()
+try:
+    state = model()
+except Exception as exc:
+    failure("screen", exc)
+    home()
+    state = dict(screen="recovery", revision=ss.revision,
+                 error="Не удалось открыть квест. Проверьте доступ к библиотеке.")
+view(key="neuro", data=state, on_action_change=handle)

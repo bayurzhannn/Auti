@@ -1,6 +1,16 @@
 [theme]
 base = "light"
-primaryColor = "#667eea"
-backgroundColor = "#f0eeff"
+primaryColor = "#5739cf"
+backgroundColor = "#f9f9ff"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#2d1b69"
+textColor = "#222345"
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+enableStaticServing = true
