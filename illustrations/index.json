@@ -1,62 +1,500 @@
 {
-  "toothbrush_take": {
-    "tags": ["щётка", "взять", "рука"],
-    "file": "toothbrush_take.png"
+  "brush": {
+    "text": "Возьми зубную щётку",
+    "tags": [
+      "щётка",
+      "взять",
+      "зубная"
+    ],
+    "image_prompt": "The child holds a blue and teal toothbrush upright.",
+    "file": "cards/brush.png"
   },
-  "toothpaste_apply": {
-    "tags": ["паста", "тюбик", "нанести"],
-    "file": "toothpaste_apply.png"
+  "paste": {
+    "text": "Нанеси пасту на щётку",
+    "tags": [
+      "паста",
+      "нанести",
+      "тюбик"
+    ],
+    "image_prompt": "A pea sized dab of toothpaste lands on the toothbrush.",
+    "file": "cards/paste.png"
   },
-  "brush_teeth": {
-    "tags": ["зубы", "чистить", "щётка"],
-    "file": "brush_teeth.png"
+  "teeth": {
+    "text": "Почисти зубы",
+    "tags": [
+      "зубы",
+      "чистить",
+      "щётка",
+      "почистить"
+    ],
+    "image_prompt": "The toothbrush bristles touch the front teeth.",
+    "file": "cards/teeth.png"
   },
-  "rinse_mouth": {
-    "tags": ["рот", "прополоскать", "вода", "стакан"],
-    "file": "rinse_mouth.png"
+  "rinse": {
+    "text": "Промой щётку водой",
+    "tags": [
+      "промыть",
+      "щётка",
+      "вода"
+    ],
+    "image_prompt": "Running tap water rinses the toothbrush bristles.",
+    "file": "cards/rinse.png"
   },
-  "wipe_face": {
-    "tags": ["полотенце", "вытереть", "лицо"],
-    "file": "wipe_face.png"
+  "holder": {
+    "text": "Поставь щётку в стакан",
+    "tags": [
+      "поставить",
+      "щётка",
+      "стакан"
+    ],
+    "image_prompt": "The toothbrush stands handle first in a cup.",
+    "file": "cards/holder.png"
   },
-  "tap_open": {
-    "tags": ["кран", "открыть", "вода"],
-    "file": "tap_open.png"
+  "tap": {
+    "text": "Открой кран",
+    "tags": [
+      "кран",
+      "открыть",
+      "вода"
+    ],
+    "image_prompt": "The child lifts the tap lever to start the water.",
+    "file": "cards/tap.png"
   },
-  "tap_close": {
-    "tags": ["кран", "закрыть", "выключить"],
-    "file": "tap_close.png"
+  "wet": {
+    "text": "Намочи руки",
+    "tags": [
+      "руки",
+      "намочить",
+      "вода"
+    ],
+    "image_prompt": "The child wets both hands under running tap water.",
+    "file": "cards/wet.png"
   },
-  "wash_hands": {
-    "tags": ["руки", "мыть", "мыло"],
-    "file": "wash_hands.png"
+  "soap": {
+    "text": "Намыль ладони",
+    "tags": [
+      "мыло",
+      "намылить",
+      "ладони"
+    ],
+    "image_prompt": "The child rubs a coral soap bar between both palms.",
+    "file": "cards/soap.png"
   },
-  "backpack_open": {
-    "tags": ["рюкзак", "открыть", "молния"],
-    "file": "backpack_open.png"
+  "wash": {
+    "text": "Смой мыло водой",
+    "tags": [
+      "руки",
+      "мыть",
+      "смыть",
+      "мыло"
+    ],
+    "image_prompt": "The water carries bubbles off the child's hands.",
+    "file": "cards/wash.png"
   },
-  "book_put": {
-    "tags": ["книга", "положить", "рюкзак"],
-    "file": "book_put.png"
+  "off": {
+    "text": "Закрой кран",
+    "tags": [
+      "закрыть",
+      "выключить",
+      "кран"
+    ],
+    "image_prompt": "The hand lowers the faucet lever and the water stops.",
+    "file": "cards/off.png"
   },
-  "pencilcase_put": {
-    "tags": ["пенал", "карандаши", "положить"],
-    "file": "pencilcase_put.png"
+  "dry": {
+    "text": "Вытри руки полотенцем",
+    "tags": [
+      "полотенце",
+      "вытереть",
+      "руки"
+    ],
+    "image_prompt": "The child dries both hands with a yellow towel.",
+    "file": "cards/dry.png"
   },
-  "backpack_close": {
-    "tags": ["рюкзак", "закрыть", "молния"],
-    "file": "backpack_close.png"
+  "bag": {
+    "text": "Открой рюкзак",
+    "tags": [
+      "рюкзак",
+      "открыть",
+      "молния"
+    ],
+    "image_prompt": "The child opens the teal backpack.",
+    "file": "cards/bag.png"
   },
-  "shoes_put": {
-    "tags": ["ботинки", "обуть", "нога"],
-    "file": "shoes_put.png"
+  "book": {
+    "text": "Положи книгу в рюкзак",
+    "tags": [
+      "книга",
+      "рюкзак",
+      "положить"
+    ],
+    "image_prompt": "The child puts a purple book into the teal backpack.",
+    "file": "cards/book.png"
   },
-  "jacket_put": {
-    "tags": ["куртка", "надеть", "рукав"],
-    "file": "jacket_put.png"
+  "notes": {
+    "text": "Положи тетрадь в рюкзак",
+    "tags": [
+      "тетрадь",
+      "рюкзак",
+      "положить"
+    ],
+    "image_prompt": "The child puts a spiral notebook into the teal backpack.",
+    "file": "cards/notes.png"
   },
-  "toy_take": {
-    "tags": ["игрушка", "взять", "убрать"],
-    "file": "toy_take.png"
+  "case": {
+    "text": "Положи пенал в рюкзак",
+    "tags": [
+      "пенал",
+      "рюкзак",
+      "положить"
+    ],
+    "image_prompt": "The child puts a yellow pencil case into the teal backpack.",
+    "file": "cards/case.png"
+  },
+  "zip": {
+    "text": "Закрой рюкзак",
+    "tags": [
+      "рюкзак",
+      "закрыть",
+      "молния"
+    ],
+    "image_prompt": "The child pulls the backpack zipper closed.",
+    "file": "cards/zip.png"
+  },
+  "coat": {
+    "text": "Надень куртку",
+    "tags": [
+      "куртка",
+      "надеть",
+      "рукав"
+    ],
+    "image_prompt": "The child slides both arms into the yellow jacket.",
+    "file": "cards/coat.png"
+  },
+  "coat_zip": {
+    "text": "Застегни куртку",
+    "tags": [
+      "куртка",
+      "застегнуть",
+      "молния"
+    ],
+    "image_prompt": "The child pulls the jacket zipper up.",
+    "file": "cards/coat_zip.png"
+  },
+  "boots": {
+    "text": "Надень ботинки",
+    "tags": [
+      "ботинки",
+      "надеть",
+      "обувь"
+    ],
+    "image_prompt": "The child steps into the blue boots.",
+    "file": "cards/boots.png"
+  },
+  "cap": {
+    "text": "Надень шапку",
+    "tags": [
+      "шапка",
+      "надеть"
+    ],
+    "image_prompt": "The child places a purple beanie on the head.",
+    "file": "cards/cap.png"
+  },
+  "mittens": {
+    "text": "Надень варежки",
+    "tags": [
+      "надеть",
+      "варежка"
+    ],
+    "image_prompt": "The child wears a pair of purple mittens.",
+    "file": "cards/mittens.png"
+  },
+  "glass": {
+    "text": "Поставь стакан на стол",
+    "tags": [
+      "поставить",
+      "стакан",
+      "стол"
+    ],
+    "image_prompt": "The child places an empty clear cup on the table.",
+    "file": "cards/glass.png"
+  },
+  "water": {
+    "text": "Возьми бутылку воды",
+    "tags": [
+      "вода",
+      "бутылка",
+      "взять"
+    ],
+    "image_prompt": "The child grasps a blue bottle of water.",
+    "file": "cards/water.png"
+  },
+  "lid": {
+    "text": "Открути крышку",
+    "tags": [
+      "крышка",
+      "открутить",
+      "бутылка"
+    ],
+    "image_prompt": "The green cap is lifted off the blue water bottle.",
+    "file": "cards/lid.png"
+  },
+  "pour": {
+    "text": "Налей воду в стакан",
+    "tags": [
+      "налить",
+      "вода",
+      "стакан"
+    ],
+    "image_prompt": "The tilted bottle pours water into the cup.",
+    "file": "cards/pour.png"
+  },
+  "close": {
+    "text": "Закрути крышку",
+    "tags": [
+      "крышка",
+      "закрутить",
+      "бутылка"
+    ],
+    "image_prompt": "The child turns the cap tightly onto the bottle.",
+    "file": "cards/close.png"
+  },
+  "door": {
+    "text": "Открой дверь туалета",
+    "tags": [
+      "дверь",
+      "туалет",
+      "открыть"
+    ],
+    "image_prompt": "The child opens the restroom door.",
+    "file": "cards/door.png"
+  },
+  "wc": {
+    "text": "Сядь на унитаз",
+    "tags": [
+      "сесть",
+      "унитаз"
+    ],
+    "image_prompt": "A simple privacy pictogram of a toilet with a downward arrow, no people.",
+    "file": "cards/wc.png"
+  },
+  "wc_end": {
+    "text": "Опусти крышку унитаза",
+    "tags": [
+      "крышка",
+      "унитаз",
+      "опустить"
+    ],
+    "image_prompt": "The toilet lid closes.",
+    "file": "cards/wc_end.png"
+  },
+  "flush": {
+    "text": "Нажми кнопку смыва",
+    "tags": [
+      "смыв",
+      "унитаз",
+      "нажать"
+    ],
+    "image_prompt": "The child presses the flush button.",
+    "file": "cards/flush.png"
+  },
+  "rise": {
+    "text": "Встань с унитаза",
+    "tags": [
+      "встать",
+      "унитаз"
+    ],
+    "image_prompt": "An arrow points up from the toilet seat, no people.",
+    "file": "cards/rise.png"
+  },
+  "clinic": {
+    "text": "Открой дверь поликлиники",
+    "tags": [
+      "дверь",
+      "поликлиника",
+      "открыть"
+    ],
+    "image_prompt": "The child opens the clinic door marked with a medical cross.",
+    "file": "cards/clinic.png"
+  },
+  "seat": {
+    "text": "Сядь на стул",
+    "tags": [
+      "стул",
+      "сесть"
+    ],
+    "image_prompt": "The child sits down on the purple chair.",
+    "file": "cards/seat.png"
+  },
+  "stand": {
+    "text": "Встань со стула",
+    "tags": [
+      "стул",
+      "встать"
+    ],
+    "image_prompt": "The child rises from the purple chair.",
+    "file": "cards/stand.png"
+  },
+  "knock": {
+    "text": "Постучи в дверь кабинета",
+    "tags": [
+      "постучать",
+      "дверь",
+      "кабинет"
+    ],
+    "image_prompt": "The child knocks on the closed office door.",
+    "file": "cards/knock.png"
+  },
+  "wave": {
+    "text": "Помаши рукой врачу",
+    "tags": [
+      "рука",
+      "помахать",
+      "врач"
+    ],
+    "image_prompt": "The child waves hello.",
+    "file": "cards/wave.png"
+  },
+  "sheet": {
+    "text": "Расправь простыню",
+    "tags": [
+      "простыня",
+      "расправить"
+    ],
+    "image_prompt": "The child smooths the white sheet with both palms.",
+    "file": "cards/sheet.png"
+  },
+  "pillow": {
+    "text": "Положи подушку на кровать",
+    "tags": [
+      "подушка",
+      "положить",
+      "кровать"
+    ],
+    "image_prompt": "The child puts a pillow at the head of the bed.",
+    "file": "cards/pillow.png"
+  },
+  "align": {
+    "text": "Подвинь подушку к изголовью",
+    "tags": [
+      "подушка",
+      "подвинуть",
+      "изголовье"
+    ],
+    "image_prompt": "The child slides the pillow towards the headboard.",
+    "file": "cards/align.png"
+  },
+  "pull": {
+    "text": "Натяни одеяло на кровать",
+    "tags": [
+      "одеяло",
+      "натянуть",
+      "кровать"
+    ],
+    "image_prompt": "The child pulls the teal blanket up towards the pillow.",
+    "file": "cards/pull.png"
+  },
+  "smooth": {
+    "text": "Разгладь одеяло ладонями",
+    "tags": [
+      "одеяло",
+      "разгладить",
+      "ладони"
+    ],
+    "image_prompt": "Both palms smooth the green blanket outwards.",
+    "file": "cards/smooth.png"
+  },
+  "spoon": {
+    "text": "Возьми ложку",
+    "tags": [
+      "ложка",
+      "взять"
+    ],
+    "image_prompt": "The child holds a blue spoon.",
+    "file": "cards/spoon.png"
+  },
+  "scoop": {
+    "text": "Набери кашу в ложку",
+    "tags": [
+      "каша",
+      "набрать",
+      "ложка"
+    ],
+    "image_prompt": "The blue spoon scoops porridge from the bowl.",
+    "file": "cards/scoop.png"
+  },
+  "eat": {
+    "text": "Съешь кашу",
+    "tags": [
+      "каша",
+      "съесть"
+    ],
+    "image_prompt": "The child eats porridge with the blue spoon.",
+    "file": "cards/eat.png"
+  },
+  "drink": {
+    "text": "Выпей воду",
+    "tags": [
+      "вода",
+      "выпить",
+      "стакан"
+    ],
+    "image_prompt": "The child drinks water from a cup.",
+    "file": "cards/drink.png"
+  },
+  "clear": {
+    "text": "Поставь миску в раковину",
+    "tags": [
+      "миска",
+      "поставить",
+      "раковина"
+    ],
+    "image_prompt": "The child puts the empty bowl into the sink.",
+    "file": "cards/clear.png"
+  },
+  "pajamas": {
+    "text": "Надень пижаму",
+    "tags": [
+      "пижама",
+      "надеть"
+    ],
+    "image_prompt": "The child puts on teal star pajamas.",
+    "file": "cards/pajamas.png"
+  },
+  "light": {
+    "text": "Выключи свет",
+    "tags": [
+      "свет",
+      "выключить"
+    ],
+    "image_prompt": "The child presses the bottom of a light switch.",
+    "file": "cards/light.png"
+  },
+  "lie": {
+    "text": "Ляг на подушку",
+    "tags": [
+      "лечь",
+      "подушка"
+    ],
+    "image_prompt": "The child rests their head on the pillow.",
+    "file": "cards/lie.png"
+  },
+  "cover": {
+    "text": "Укройся одеялом",
+    "tags": [
+      "укрыться",
+      "одеяло"
+    ],
+    "image_prompt": "The child pulls the green blanket to their chin.",
+    "file": "cards/cover.png"
+  },
+  "eyes": {
+    "text": "Закрой глаза",
+    "tags": [
+      "глаза",
+      "закрыть"
+    ],
+    "image_prompt": "The child's eyes are closed on a pillow.",
+    "file": "cards/eyes.png"
   }
 }

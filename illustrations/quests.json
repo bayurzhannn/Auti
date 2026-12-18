@@ -1,0 +1,77 @@
+{
+  "Почистить зубы": [
+    "brush",
+    "paste",
+    "teeth",
+    "rinse",
+    "holder"
+  ],
+  "Помыть руки": [
+    "tap",
+    "wet",
+    "soap",
+    "wash",
+    "off",
+    "dry"
+  ],
+  "Собрать рюкзак": [
+    "bag",
+    "book",
+    "notes",
+    "case",
+    "zip"
+  ],
+  "Одеться на улицу": [
+    "coat",
+    "coat_zip",
+    "boots",
+    "cap",
+    "mittens"
+  ],
+  "Налить воду": [
+    "glass",
+    "water",
+    "lid",
+    "pour",
+    "close"
+  ],
+  "Сходить в туалет": [
+    "wc",
+    "rise",
+    "wc_end",
+    "flush",
+    "tap",
+    "soap",
+    "wash",
+    "off"
+  ],
+  "Поход к врачу": [
+    "clinic",
+    "seat",
+    "stand",
+    "knock",
+    "wave"
+  ],
+  "Заправить кровать": [
+    "sheet",
+    "pillow",
+    "align",
+    "pull",
+    "smooth"
+  ],
+  "Позавтракать": [
+    "seat",
+    "spoon",
+    "scoop",
+    "eat",
+    "drink",
+    "clear"
+  ],
+  "Лечь спать": [
+    "pajamas",
+    "light",
+    "lie",
+    "cover",
+    "eyes"
+  ]
+}
