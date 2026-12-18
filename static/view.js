@@ -35,7 +35,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const saved = d.cards.filter(c=>c.saved)
         return `${top}<section class="hero"><div><h1>Самостоятельность<br><em>шаг за шагом</em></h1>
             <p>Превратите повседневные дела в понятные<br class="wide"> квесты с картинками и озвучкой.</p>
-            ${newBtn}</div><img alt="" class="hero-img" src="app/static/hero.svg"></section>${errors}
+            ${newBtn}</div><img alt="" class="hero-img" src="app/static/hero.png"></section>${errors}
             ${saved.length?`<h2>Мои квесты</h2><div class="grid">${saved.map(card).join("")}</div>`:""}
             <h2>Готовые квесты</h2><div class="grid">${d.cards.filter(c=>!c.saved).map(card).join("")}
             ${btn("new",ic("plus")+"Создать новый квест","new-card")}</div>`
@@ -72,7 +72,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const stats = d.stats
         const most = Object.keys(stats).filter(k=>k.startsWith("back_")).sort((a,b)=>stats[b]-stats[a])[0]
         return `${top}<section class="editor"><h1>Проверьте шаги</h1>
-            <p>Одно действие на карточке, до шести слов. Проверьте каждый рисунок.</p>
+            <p>Одно действие на карточке, до шести слов. Проверьте каждый кадр.</p>
             ${title}${d.saved?`<p class="note">Прохождений — ${Number(stats.complete || 0)}${most?` · Чаще возвращаются с шага ${Number(most.slice(5))}`:""}</p>`:""}
             <label class="toggle"><input id="auto" type="checkbox" ${d.auto?"checked":""}>Озвучивать шаги автоматически</label>
             ${d.notice?`<p class="notice" role="status">${esc(d.notice)}</p>`:""}${errors}

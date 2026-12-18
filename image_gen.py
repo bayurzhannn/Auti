@@ -18,10 +18,13 @@ from validation import scene, validate_step
 
 CACHE_DIR = BASE_DIR / "illustrations" / "generated"
 STYLE = (
-    "Children's flat vector visual schedule, bold clean rounded outlines, warm bright solid colors. "
-    "One fully clothed six-year-old child, short wavy dark brown hair, teal T-shirt, navy pants. "
-    "Close-up of a single clear action, one focal object, anatomically natural hands. White background. "
-    "No lettering, watermark, extra fingers, clutter or other people. "
+    "A single photorealistic lifestyle photograph for a child's visual routine. "
+    "One fully dressed seven-year-old Central Asian boy with warm tan skin, short slightly wavy black hair, "
+    "dark eyes, plain teal T-shirt and navy trousers unless the scene specifies other clothing. "
+    "Soft window daylight, quiet neutral surroundings, lifelike textures, true colors. "
+    "One clear action, focus tightly on the point of contact between hands and object. "
+    "Show only the hands when appropriate. Keep the object fully visible. "
+    "Natural anatomy, no other people, no writing or logos, no graphics, no collage. "
 )
 
 

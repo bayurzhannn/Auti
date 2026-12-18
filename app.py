@@ -16,7 +16,7 @@ import library
 import tts
 from common import BASE_DIR, atomic_write, failure
 from schedule import schedule_pdf
-from matcher import BASE, PLACEHOLDER, load_index, normalized
+from matcher import BASE, PLACEHOLDER, load_index, normalized, saved_picture
 from validation import validate_step, validate_task
 
 STATIC = BASE_DIR / "static"
@@ -84,6 +84,8 @@ def open_quest(choice):
     for n, step in enumerate(ss.steps, 1):
         file = choice / f"step_{n}.jpg" if ss.directory else BASE / load_index()[demo.QUESTS[choice][n-1]]["file"]
         try:
+            if ss.directory and step.get("source") != "upload":
+                file = saved_picture(file)
             with Image.open(file) as source:
                 source.verify()
             ss.images[step["id"]] = file
@@ -347,6 +349,8 @@ def cards():
             if saved:
                 name, items = library.load_task(choice)
                 first = choice / "step_1.jpg"
+                if items[0].get("source") != "upload":
+                    first = saved_picture(first)
                 if not first.is_file():
                     first = art.local(items[0], ss.seed).path
             else:

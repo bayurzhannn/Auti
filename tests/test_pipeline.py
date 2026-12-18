@@ -34,7 +34,7 @@ def providers(monkeypatch, tmp_path):
 
 
 def sample():
-    return (matcher.BASE / "cards/brush.png").read_bytes()
+    return (matcher.BASE / "cards/brush.jpg").read_bytes()
 
 
 def test_prompt_and_cache(step, providers, monkeypatch):
@@ -85,7 +85,7 @@ def test_both_fail_then_local_or_placeholder(providers, step):
     first.side_effect = HTTPError("url", 401, "never echo tokens", None, None)
     second.side_effect = TimeoutError()
     pic = art.generate_step_image(step, 6)
-    assert pic.source == "local" and pic.path.name == "brush.png"
+    assert pic.source == "local" and pic.path.name == "brush.jpg"
     assert first.call_count == 1 and second.call_count == 2
     step.update(text="Подними кубик", tags=["кубик", "поднять"])
     missing = art.generate_step_image(step, 6)
@@ -217,3 +217,24 @@ def test_pollinations_auth_not_in_url(monkeypatch):
     assert request.get_header("Authorization") == "Bearer private-example"
     assert "private-example" not in request.full_url
     assert "blue%20brush" in request.full_url and "seed=8" in request.full_url
+
+
+def test_only_known_old_template_images_are_replaced(tmp_path, monkeypatch):
+    import hashlib
+
+    saved = tmp_path / "step_1.jpg"
+    saved.write_bytes(b"previous-demo")
+    digest = hashlib.sha256(saved.read_bytes()).hexdigest()
+    monkeypatch.setattr(matcher, "legacy_cards", lambda: {digest: "brush"})
+    assert matcher.saved_picture(saved) == matcher.BASE / "cards/brush.jpg"
+    assert saved.read_bytes() == b"previous-demo"
+    saved.write_bytes(b"my-own-picture")
+    assert matcher.saved_picture(saved) == saved
+
+
+def test_every_step_uses_a_photo():
+    assert "photorealistic" in art.STYLE
+    for card in matcher.load_index().values():
+        with Image.open(matcher.BASE / card["file"]) as image:
+            assert image.format == "JPEG"
+            assert image.size == (1024, 1024)

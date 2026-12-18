@@ -1,4 +1,5 @@
 """Prefer exact captions. A shared verb alone must never select an object."""
+import hashlib
 import json
 from functools import lru_cache
 
@@ -18,6 +19,24 @@ def load_index() -> dict:
     except (OSError, ValueError) as exc:
         failure("index", exc)
         return {}
+
+
+@lru_cache(maxsize=1)
+def legacy_cards():
+    return json.loads((BASE / "legacy.json").read_text(encoding="utf8"))
+
+
+def saved_picture(path):
+    """Substitute only known demo JPEGs from the original release. Never overwrite user files."""
+    if not path.is_file():
+        return path
+    with path.open("rb") as stream:
+        key = legacy_cards().get(hashlib.file_digest(stream, "sha256").hexdigest())
+    if key in load_index():
+        photo = BASE / load_index()[key]["file"]
+        if photo.is_file():
+            return photo
+    return path
 
 
 def normalized(text):

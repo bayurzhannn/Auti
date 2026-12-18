@@ -6,8 +6,8 @@
       "взять",
       "зубная"
     ],
-    "image_prompt": "The child holds a blue and teal toothbrush upright.",
-    "file": "cards/brush.png"
+    "image_prompt": "A small hand grasps an upright turquoise manual toothbrush by its handle over a white ceramic sink.",
+    "file": "cards/brush.jpg"
   },
   "paste": {
     "text": "Нанеси пасту на щётку",
@@ -16,8 +16,8 @@
       "нанести",
       "тюбик"
     ],
-    "image_prompt": "A pea sized dab of toothpaste lands on the toothbrush.",
-    "file": "cards/paste.png"
+    "image_prompt": "A plain white tube squeezes a pea-sized dab of paste onto the bristles of a turquoise toothbrush.",
+    "file": "cards/paste.jpg"
   },
   "teeth": {
     "text": "Почисти зубы",
@@ -27,8 +27,8 @@
       "щётка",
       "почистить"
     ],
-    "image_prompt": "The toothbrush bristles touch the front teeth.",
-    "file": "cards/teeth.png"
+    "image_prompt": "The boy brushes his visible front teeth with a turquoise toothbrush, the bristles touching the enamel.",
+    "file": "cards/teeth.jpg"
   },
   "rinse": {
     "text": "Промой щётку водой",
@@ -37,8 +37,8 @@
       "щётка",
       "вода"
     ],
-    "image_prompt": "Running tap water rinses the toothbrush bristles.",
-    "file": "cards/rinse.png"
+    "image_prompt": "A hand holds the bristles of the turquoise toothbrush directly under a stream of tap water.",
+    "file": "cards/rinse.jpg"
   },
   "holder": {
     "text": "Поставь щётку в стакан",
@@ -47,8 +47,8 @@
       "щётка",
       "стакан"
     ],
-    "image_prompt": "The toothbrush stands handle first in a cup.",
-    "file": "cards/holder.png"
+    "image_prompt": "The child lowers a turquoise toothbrush handle first into a yellow cup, leaving the bristles upright.",
+    "file": "cards/holder.jpg"
   },
   "tap": {
     "text": "Открой кран",
@@ -58,7 +58,7 @@
       "вода"
     ],
     "image_prompt": "The child lifts the tap lever to start the water.",
-    "file": "cards/tap.png"
+    "file": "cards/tap.jpg"
   },
   "wet": {
     "text": "Намочи руки",
@@ -68,7 +68,7 @@
       "вода"
     ],
     "image_prompt": "The child wets both hands under running tap water.",
-    "file": "cards/wet.png"
+    "file": "cards/wet.jpg"
   },
   "soap": {
     "text": "Намыль ладони",
@@ -78,7 +78,7 @@
       "ладони"
     ],
     "image_prompt": "The child rubs a coral soap bar between both palms.",
-    "file": "cards/soap.png"
+    "file": "cards/soap.jpg"
   },
   "wash": {
     "text": "Смой мыло водой",
@@ -89,7 +89,7 @@
       "мыло"
     ],
     "image_prompt": "The water carries bubbles off the child's hands.",
-    "file": "cards/wash.png"
+    "file": "cards/wash.jpg"
   },
   "off": {
     "text": "Закрой кран",
@@ -99,7 +99,7 @@
       "кран"
     ],
     "image_prompt": "The hand lowers the faucet lever and the water stops.",
-    "file": "cards/off.png"
+    "file": "cards/off.jpg"
   },
   "dry": {
     "text": "Вытри руки полотенцем",
@@ -109,7 +109,7 @@
       "руки"
     ],
     "image_prompt": "The child dries both hands with a yellow towel.",
-    "file": "cards/dry.png"
+    "file": "cards/dry.jpg"
   },
   "bag": {
     "text": "Открой рюкзак",
@@ -118,8 +118,8 @@
       "открыть",
       "молния"
     ],
-    "image_prompt": "The child opens the teal backpack.",
-    "file": "cards/bag.png"
+    "image_prompt": "The child pulls the orange zipper tab to open the teal school backpack on an oak table.",
+    "file": "cards/bag.jpg"
   },
   "book": {
     "text": "Положи книгу в рюкзак",
@@ -129,7 +129,7 @@
       "положить"
     ],
     "image_prompt": "The child puts a purple book into the teal backpack.",
-    "file": "cards/book.png"
+    "file": "cards/book.jpg"
   },
   "notes": {
     "text": "Положи тетрадь в рюкзак",
@@ -138,8 +138,8 @@
       "рюкзак",
       "положить"
     ],
-    "image_prompt": "The child puts a spiral notebook into the teal backpack.",
-    "file": "cards/notes.png"
+    "image_prompt": "The child slides a red spiral notebook inside the open teal backpack.",
+    "file": "cards/notes.jpg"
   },
   "case": {
     "text": "Положи пенал в рюкзак",
@@ -148,8 +148,8 @@
       "рюкзак",
       "положить"
     ],
-    "image_prompt": "The child puts a yellow pencil case into the teal backpack.",
-    "file": "cards/case.png"
+    "image_prompt": "The child lowers a yellow zippered pencil case into the open teal school backpack.",
+    "file": "cards/case.jpg"
   },
   "zip": {
     "text": "Закрой рюкзак",
@@ -159,7 +159,7 @@
       "молния"
     ],
     "image_prompt": "The child pulls the backpack zipper closed.",
-    "file": "cards/zip.png"
+    "file": "cards/zip.jpg"
   },
   "coat": {
     "text": "Надень куртку",
@@ -169,7 +169,7 @@
       "рукав"
     ],
     "image_prompt": "The child slides both arms into the yellow jacket.",
-    "file": "cards/coat.png"
+    "file": "cards/coat.jpg"
   },
   "coat_zip": {
     "text": "Застегни куртку",
@@ -179,7 +179,7 @@
       "молния"
     ],
     "image_prompt": "The child pulls the jacket zipper up.",
-    "file": "cards/coat_zip.png"
+    "file": "cards/coat_zip.jpg"
   },
   "boots": {
     "text": "Надень ботинки",
@@ -189,7 +189,7 @@
       "обувь"
     ],
     "image_prompt": "The child steps into the blue boots.",
-    "file": "cards/boots.png"
+    "file": "cards/boots.jpg"
   },
   "cap": {
     "text": "Надень шапку",
@@ -198,7 +198,7 @@
       "надеть"
     ],
     "image_prompt": "The child places a purple beanie on the head.",
-    "file": "cards/cap.png"
+    "file": "cards/cap.jpg"
   },
   "mittens": {
     "text": "Надень варежки",
@@ -207,7 +207,7 @@
       "варежка"
     ],
     "image_prompt": "The child wears a pair of purple mittens.",
-    "file": "cards/mittens.png"
+    "file": "cards/mittens.jpg"
   },
   "glass": {
     "text": "Поставь стакан на стол",
@@ -217,7 +217,7 @@
       "стол"
     ],
     "image_prompt": "The child places an empty clear cup on the table.",
-    "file": "cards/glass.png"
+    "file": "cards/glass.jpg"
   },
   "water": {
     "text": "Возьми бутылку воды",
@@ -226,8 +226,8 @@
       "бутылка",
       "взять"
     ],
-    "image_prompt": "The child grasps a blue bottle of water.",
-    "file": "cards/water.png"
+    "image_prompt": "The child grips a clear plastic bottle of water with a blue cap.",
+    "file": "cards/water.jpg"
   },
   "lid": {
     "text": "Открути крышку",
@@ -236,8 +236,8 @@
       "открутить",
       "бутылка"
     ],
-    "image_prompt": "The green cap is lifted off the blue water bottle.",
-    "file": "cards/lid.png"
+    "image_prompt": "Fingers hold the unscrewed blue cap above the open neck of the clear bottle.",
+    "file": "cards/lid.jpg"
   },
   "pour": {
     "text": "Налей воду в стакан",
@@ -247,7 +247,7 @@
       "стакан"
     ],
     "image_prompt": "The tilted bottle pours water into the cup.",
-    "file": "cards/pour.png"
+    "file": "cards/pour.jpg"
   },
   "close": {
     "text": "Закрути крышку",
@@ -257,7 +257,7 @@
       "бутылка"
     ],
     "image_prompt": "The child turns the cap tightly onto the bottle.",
-    "file": "cards/close.png"
+    "file": "cards/close.jpg"
   },
   "door": {
     "text": "Открой дверь туалета",
@@ -267,7 +267,7 @@
       "открыть"
     ],
     "image_prompt": "The child opens the restroom door.",
-    "file": "cards/door.png"
+    "file": "cards/door.jpg"
   },
   "wc": {
     "text": "Сядь на унитаз",
@@ -275,8 +275,8 @@
       "сесть",
       "унитаз"
     ],
-    "image_prompt": "A simple privacy pictogram of a toilet with a downward arrow, no people.",
-    "file": "cards/wc.png"
+    "image_prompt": "Fully clothed practice with navy trousers on. The boy sits upright on a closed toilet lid like a chair, both hands on knees.",
+    "file": "cards/wc.jpg"
   },
   "wc_end": {
     "text": "Опусти крышку унитаза",
@@ -285,8 +285,8 @@
       "унитаз",
       "опустить"
     ],
-    "image_prompt": "The toilet lid closes.",
-    "file": "cards/wc_end.png"
+    "image_prompt": "A hand lowers the white toilet lid. Close-up showing only the lid and the hand.",
+    "file": "cards/wc_end.jpg"
   },
   "flush": {
     "text": "Нажми кнопку смыва",
@@ -295,8 +295,8 @@
       "унитаз",
       "нажать"
     ],
-    "image_prompt": "The child presses the flush button.",
-    "file": "cards/flush.png"
+    "image_prompt": "Close-up of one finger pressing the silver flush button on a white toilet tank.",
+    "file": "cards/flush.jpg"
   },
   "rise": {
     "text": "Встань с унитаза",
@@ -304,8 +304,8 @@
       "встать",
       "унитаз"
     ],
-    "image_prompt": "An arrow points up from the toilet seat, no people.",
-    "file": "cards/rise.png"
+    "image_prompt": "The fully dressed boy stands upright next to a closed white toilet in a clean tiled bathroom.",
+    "file": "cards/rise.jpg"
   },
   "clinic": {
     "text": "Открой дверь поликлиники",
@@ -315,7 +315,7 @@
       "открыть"
     ],
     "image_prompt": "The child opens the clinic door marked with a medical cross.",
-    "file": "cards/clinic.png"
+    "file": "cards/clinic.jpg"
   },
   "seat": {
     "text": "Сядь на стул",
@@ -323,8 +323,8 @@
       "стул",
       "сесть"
     ],
-    "image_prompt": "The child sits down on the purple chair.",
-    "file": "cards/seat.png"
+    "image_prompt": "The boy sits on a light wooden chair, hands resting on his knees.",
+    "file": "cards/seat.jpg"
   },
   "stand": {
     "text": "Встань со стула",
@@ -332,8 +332,8 @@
       "стул",
       "встать"
     ],
-    "image_prompt": "The child rises from the purple chair.",
-    "file": "cards/stand.png"
+    "image_prompt": "The boy stands upright in front of an empty wooden chair.",
+    "file": "cards/stand.jpg"
   },
   "knock": {
     "text": "Постучи в дверь кабинета",
@@ -343,7 +343,7 @@
       "кабинет"
     ],
     "image_prompt": "The child knocks on the closed office door.",
-    "file": "cards/knock.png"
+    "file": "cards/knock.jpg"
   },
   "wave": {
     "text": "Помаши рукой врачу",
@@ -353,7 +353,7 @@
       "врач"
     ],
     "image_prompt": "The child waves hello.",
-    "file": "cards/wave.png"
+    "file": "cards/wave.jpg"
   },
   "sheet": {
     "text": "Расправь простыню",
@@ -362,7 +362,7 @@
       "расправить"
     ],
     "image_prompt": "The child smooths the white sheet with both palms.",
-    "file": "cards/sheet.png"
+    "file": "cards/sheet.jpg"
   },
   "pillow": {
     "text": "Положи подушку на кровать",
@@ -372,7 +372,7 @@
       "кровать"
     ],
     "image_prompt": "The child puts a pillow at the head of the bed.",
-    "file": "cards/pillow.png"
+    "file": "cards/pillow.jpg"
   },
   "align": {
     "text": "Подвинь подушку к изголовью",
@@ -382,7 +382,7 @@
       "изголовье"
     ],
     "image_prompt": "The child slides the pillow towards the headboard.",
-    "file": "cards/align.png"
+    "file": "cards/align.jpg"
   },
   "pull": {
     "text": "Натяни одеяло на кровать",
@@ -392,7 +392,7 @@
       "кровать"
     ],
     "image_prompt": "The child pulls the teal blanket up towards the pillow.",
-    "file": "cards/pull.png"
+    "file": "cards/pull.jpg"
   },
   "smooth": {
     "text": "Разгладь одеяло ладонями",
@@ -401,8 +401,8 @@
       "разгладить",
       "ладони"
     ],
-    "image_prompt": "Both palms smooth the green blanket outwards.",
-    "file": "cards/smooth.png"
+    "image_prompt": "Both palms smooth a turquoise quilt outwards on a bed.",
+    "file": "cards/smooth.jpg"
   },
   "spoon": {
     "text": "Возьми ложку",
@@ -411,7 +411,7 @@
       "взять"
     ],
     "image_prompt": "The child holds a blue spoon.",
-    "file": "cards/spoon.png"
+    "file": "cards/spoon.jpg"
   },
   "scoop": {
     "text": "Набери кашу в ложку",
@@ -421,7 +421,7 @@
       "ложка"
     ],
     "image_prompt": "The blue spoon scoops porridge from the bowl.",
-    "file": "cards/scoop.png"
+    "file": "cards/scoop.jpg"
   },
   "eat": {
     "text": "Съешь кашу",
@@ -430,7 +430,7 @@
       "съесть"
     ],
     "image_prompt": "The child eats porridge with the blue spoon.",
-    "file": "cards/eat.png"
+    "file": "cards/eat.jpg"
   },
   "drink": {
     "text": "Выпей воду",
@@ -439,8 +439,8 @@
       "выпить",
       "стакан"
     ],
-    "image_prompt": "The child drinks water from a cup.",
-    "file": "cards/drink.png"
+    "image_prompt": "The boy drinks from a clear tumbler of water at the kitchen table.",
+    "file": "cards/drink.jpg"
   },
   "clear": {
     "text": "Поставь миску в раковину",
@@ -449,8 +449,8 @@
       "поставить",
       "раковина"
     ],
-    "image_prompt": "The child puts the empty bowl into the sink.",
-    "file": "cards/clear.png"
+    "image_prompt": "The child places an empty turquoise bowl in a white kitchen sink.",
+    "file": "cards/clear.jpg"
   },
   "pajamas": {
     "text": "Надень пижаму",
@@ -458,8 +458,8 @@
       "пижама",
       "надеть"
     ],
-    "image_prompt": "The child puts on teal star pajamas.",
-    "file": "cards/pajamas.png"
+    "image_prompt": "Fully dressed in long navy pajamas with tiny white stars, the boy pulls a cuff over his wrist.",
+    "file": "cards/pajamas.jpg"
   },
   "light": {
     "text": "Выключи свет",
@@ -468,7 +468,7 @@
       "выключить"
     ],
     "image_prompt": "The child presses the bottom of a light switch.",
-    "file": "cards/light.png"
+    "file": "cards/light.jpg"
   },
   "lie": {
     "text": "Ляг на подушку",
@@ -476,8 +476,8 @@
       "лечь",
       "подушка"
     ],
-    "image_prompt": "The child rests their head on the pillow.",
-    "file": "cards/lie.png"
+    "image_prompt": "The boy in navy star pajamas rests his head on a white pillow, eyes open.",
+    "file": "cards/lie.jpg"
   },
   "cover": {
     "text": "Укройся одеялом",
@@ -485,8 +485,8 @@
       "укрыться",
       "одеяло"
     ],
-    "image_prompt": "The child pulls the green blanket to their chin.",
-    "file": "cards/cover.png"
+    "image_prompt": "The boy in navy star pajamas pulls a teal quilt up to his chest.",
+    "file": "cards/cover.jpg"
   },
   "eyes": {
     "text": "Закрой глаза",
@@ -494,7 +494,17 @@
       "глаза",
       "закрыть"
     ],
-    "image_prompt": "The child's eyes are closed on a pillow.",
-    "file": "cards/eyes.png"
+    "image_prompt": "The boy rests his head on a white pillow with his eyes closed, tucked under a teal quilt.",
+    "file": "cards/eyes.jpg"
+  },
+  "table_seat": {
+    "text": "Сядь за стол",
+    "tags": [
+      "стол",
+      "сесть",
+      "завтрак"
+    ],
+    "image_prompt": "The boy sits on a wooden chair at a breakfast table with a turquoise bowl of oatmeal.",
+    "file": "cards/table_seat.jpg"
   }
 }
