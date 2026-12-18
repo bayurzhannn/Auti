@@ -1,34 +1,53 @@
-"""Tag-based illustration lookup for NeuroStep."""
+"""Prefer exact captions. A shared verb alone must never select an object."""
 import json
 from functools import lru_cache
-from pathlib import Path
 
-BASE = Path(__file__).parent / "illustrations"
+from PIL import Image
+
+from common import BASE_DIR, failure, log
+from validation import forms
+
+BASE = BASE_DIR / "illustrations"
+PLACEHOLDER = BASE / "placeholder.png"
 
 
 @lru_cache(maxsize=1)
 def load_index() -> dict:
-    idx_path = BASE / "index.json"
-    if not idx_path.exists():
+    try:
+        return json.loads((BASE / "index.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        failure("index", exc)
         return {}
-    return json.loads(idx_path.read_text(encoding="utf-8"))
 
 
-def match_illustration(tags: list[str]) -> Path:
-    """Return best-matching illustration Path, or placeholder.png."""
-    placeholder = BASE / "placeholder.png"
-    if not tags:
-        return placeholder
-    index = load_index()
-    tags_lower = [t.lower() for t in tags]
-    best_slug, best_score = None, 0
-    for slug, entry in index.items():
-        entry_tags = [t.lower() for t in entry.get("tags", [])]
-        score = sum(1 for t in tags_lower if t in entry_tags)
-        if score > best_score:
-            best_score, best_slug = score, slug
-    if best_slug and best_score > 0:
-        candidate = BASE / index[best_slug]["file"]
-        if candidate.exists():
-            return candidate
-    return placeholder
+def normalized(text):
+    return text.lower().strip(" .!").replace("ё", "е")
+
+
+def lemmas(words):
+    return {normalized(forms(t)[0].normal_form) for t in words if isinstance(t, str) and t}
+
+
+def match_illustration(tags: list[str], text=""):
+    key = normalized(text)
+    entries = list(load_index().values())
+    exact = [e for e in entries if key and key == normalized(e.get("text", ""))]
+    if not exact:
+        wanted = lemmas(tags or key.split())
+        ranked = []
+        for entry in entries:
+            shared = lemmas(entry["tags"]) & wanted
+            if len(shared) >= 2 and any(forms(t)[0].tag.POS == "NOUN" for t in shared):
+                ranked.append((len(shared), entry))
+        exact = [e for _, e in sorted(ranked, key=lambda pair: -pair[0])]
+    for entry in exact:
+        path = BASE / entry["file"]
+        try:
+            with Image.open(path) as im:
+                im.verify()
+            return path
+        except (OSError, ValueError, SyntaxError) as exc:
+            failure("local image", exc)
+    log.info("No matching local illustration, using placeholder")
+    return PLACEHOLDER
+

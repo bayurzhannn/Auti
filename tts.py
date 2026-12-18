@@ -1,32 +1,45 @@
-"""Edge TTS voice narration with file cache for NeuroStep."""
+"""Optional network voice. Always invoked outside the Streamlit render thread."""
 import asyncio
 import hashlib
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import edge_tts
 
-VOICE = "ru-RU-DmitryNeural"
-CACHE_DIR = Path(__file__).parent / "illustrations" / "audio_cache"
+from common import BASE_DIR, failure
+
+VOICE = os.getenv("TTS_VOICE", "ru-RU-DmitryNeural")
+RATE = os.getenv("TTS_RATE", "-10%")
+ENABLED = os.getenv("TTS_ENABLED", "true").lower() == "true"
+CACHE_DIR = BASE_DIR / "illustrations" / "audio_cache"
 
 
 def _cache_path(text: str) -> Path:
-    h = hashlib.sha256(text.encode()).hexdigest()[:16]
-    return CACHE_DIR / f"{h}.mp3"
+    key = hashlib.sha256(f"{VOICE}|{RATE}|{text}".encode()).hexdigest()
+    return CACHE_DIR / f"{key}.mp3"
 
 
 def speak_step(text: str) -> Path | None:
-    """Generate and cache TTS audio. Returns Path on success, None on any error."""
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    if not ENABLED:
+        return None
     path = _cache_path(text)
-    if path.exists():
-        return path
     try:
-        asyncio.run(_generate(text, path))
-        return path if path.exists() else None
-    except Exception:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        if path.exists() and path.stat().st_size > 512:
+            return path
+        with TemporaryDirectory(dir=CACHE_DIR) as folder:
+            temp = Path(folder) / "voice.mp3"
+            asyncio.run(asyncio.wait_for(_generate(text, temp), timeout=7))
+            if temp.stat().st_size < 512:
+                raise ValueError("Empty audio")
+            temp.replace(path)
+        return path
+    except Exception as exc:
+        failure("Edge TTS", exc)
         return None
 
 
-async def _generate(text: str, path: Path) -> None:
-    comm = edge_tts.Communicate(text, VOICE)
-    await comm.save(str(path))
+async def _generate(text, path):
+    await edge_tts.Communicate(text, VOICE, rate=RATE).save(str(path))
+
