@@ -305,7 +305,7 @@ def dental_appearance(scene, colors):
     return " ".join(notes)
 
 
-def cloud_step(scene, step, colors, consent):
+def cloud_step(scene, step, colors, consent, detailed=False):
     if not cloud_enabled() or consent is not True:
         raise ValueError("Для отправки фото нужно отдельное разрешение взрослого.")
     # Prompt contains no family identifiers, raw metadata, saved filenames or other uploads.
@@ -329,11 +329,11 @@ def cloud_step(scene, step, colors, consent):
     return art.checked(edit_api({
         "model": os.getenv("REFERENCE_IMAGE_MODEL") or "gpt-image-2.6-flare",
         "images": [{"image_url": photo_uri(scene.photo)}], "prompt": prompt, "size": "1024x1024",
-        "quality": "medium", "output_format": "jpeg", "n": 1,
+        "quality": "high" if detailed is True else "medium", "output_format": "jpeg", "n": 1,
     }))
 
 
-def render(scene, step, mode, colors, consent=False):
+def render(scene, step, mode, colors, consent=False, detailed=False):
     validate_step(step["text"])
     colors = palette(colors)
     if mode not in options([step]) and not (mode == "quick" and card(step) in visuals.DENTAL):
@@ -347,7 +347,7 @@ def render(scene, step, mode, colors, consent=False):
     elif mode == "quick" and scene.material:
         im = local_scene.adapt(key, scene.material)
     elif mode == "cloud":
-        im = cloud_step(scene, step, colors, consent)
+        im = cloud_step(scene, step, colors, consent, detailed)
     else:
         raise ValueError("Выберите подходящий квест из библиотеки.")
     raw = jpeg(im)

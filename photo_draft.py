@@ -30,6 +30,7 @@ class Draft:
     consent: bool = False
     local_only: bool = False
     teaching_model: bool | None = None
+    detailed: bool = False
 
     def cancel(self):
         self.consent = False
@@ -107,10 +108,11 @@ class Draft:
         self.errors.clear()
         self.until = time.monotonic() + (180 if mode == "cloud" else 45)
         self.consent = mode == "cloud" and event.get("consent") is True
+        self.detailed = self.consent and event.get("detailed") is True
         if mode == "cloud" and not retry:
             self.phase = "generate"
             self.jobs["generate"] = pool.submit(series.generate, self.scene,
-                {i: dict(s) for i, s in eligible.items()}, self.colors.copy(), self.consent)
+                {i: dict(s) for i, s in eligible.items()}, self.colors.copy(), self.consent, self.detailed)
             return
         self.pending = [(i, dict(s)) for i, s in eligible.items() if i not in self.frames]
         self.phase = "render"
@@ -120,7 +122,7 @@ class Draft:
         while self.pending and len(self.jobs) < 2:
             i, s = self.pending.pop(0)
             self.jobs[i] = pool.submit(reference.render, self.scene, s, self.mode,
-                                       self.colors.copy(), self.consent)
+                                       self.colors.copy(), self.consent, self.detailed)
 
     def poll(self, pool, steps=None):
         expired = time.monotonic() >= self.until
@@ -230,6 +232,7 @@ class Draft:
                     points={k: getattr(room, k) for k in controls} if show_crop else {},
                     limits={k: room_photo.LIMITS[k] for k in controls} if show_crop else {},
                     teachingModel=model if "teeth" in kinds else None,
+                    detailed=self.detailed if self.phase == "review" else False,
                     finished=len(self.frames)+len(self.errors), failed=len(self.errors),
                     series=[dict(text=steps[i]["text"], number=i+1, error=self.errors.get(i, ""),
                                  image=reference.photo_uri(self.frames[i]) if i in self.frames else "")

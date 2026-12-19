@@ -152,7 +152,7 @@ def load(indices, encoded=None, example=None, *, local=False):
     return scene, unpack(raw, indices)
 
 
-def generate(scene, steps, colors, consent):
+def generate(scene, steps, colors, consent, detailed=False):
     """Use a single photo edit for visual continuity. Only explicit retries use individual edits."""
     if consent is not True or not reference.cloud_enabled():
         raise ValueError("Для отправки фото нужно отдельное разрешение взрослого.")
@@ -165,7 +165,8 @@ def generate(scene, steps, colors, consent):
     data = reference.edit_api({
         "model": os.getenv("REFERENCE_IMAGE_MODEL") or "gpt-image-2.6-flare",
         "images": [{"image_url": reference.photo_uri(scene.photo)}], "prompt": instructions,
-        "size": f"{cols*size}x{rows*size}", "quality": "medium", "output_format": "jpeg", "n": 1,
+        "size": f"{cols*size}x{rows*size}", "quality": "high" if detailed is True else "medium",
+        "output_format": "jpeg", "n": 1,
     })
     failures = {}
     return unpack(data, list(steps), failures), failures

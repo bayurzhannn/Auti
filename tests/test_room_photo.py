@@ -36,6 +36,10 @@ def test_wide_shot_keeps_small_cup_and_enlarges_work_area():
     x, y, r, b = room.cup
     assert 40 < r-x < 70 and x < room.rim[0] < r and y < room.rim[1] < b
     assert room.view.size == (1024, 1024)
+    close, rim = rp._cup_detail(room.view, room.cup, room.rim)
+    assert close is not room.view and close.size == room.view.size
+    assert abs(rim[0]-512) < abs(room.rim[0]-512)
+    assert rp._cup_detail(room.view, room.cup, (120, 450))[0] is room.view
 
 
 def test_no_false_landmarks_without_a_sink():

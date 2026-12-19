@@ -261,6 +261,23 @@ def _place(front, mask, width, offset, mirror=False):
     return fit(front), fit(mask)
 
 
+def _cup_detail(view, cup, rim):
+    """Frame a distant holder more tightly while retaining its real surroundings."""
+    if not rim or not cup:
+        return view, rim
+    a, b, c, d = cup
+    x, y = rim
+    if not (a <= x <= c and b <= y <= d and c-a < 150 and y < 480):
+        return view, rim
+    # Cap at 1.8x. Crop the background before placing the sharp foreground.
+    side = max(568, round(SIDE*(c-a)/150))
+    left = max(0, min(SIDE-side, x-side//2))
+    top = max(0, min(SIDE-side, y-side//2))
+    detail = view.crop((left, top, left+side, top+side))
+    return (detail.resize(view.size, Image.Resampling.LANCZOS),
+            (round((x-left)*SIDE/side), round((y-top)*SIDE/side)))
+
+
 def _return_to_cup(front, mask, rim):
     """Fit the wrist to the nearest frame edge and the handle to the real cup rim."""
     if not rim:
@@ -408,11 +425,18 @@ def compose(room, front, name, *, colors=None, sampled=None, accent=None):
             shift = -130 if sum(room.cup[::2]) > SIDE else 130
             front, mask = _place(front, mask, SIDE, (shift, 0))
         if name == "holder_blue":
-            front, mask = _return_to_cup(front, mask, room.rim)
+            view, rim = _cup_detail(view, room.cup, room.rim)
+            front, mask = _return_to_cup(front, mask, rim)
         if name == "teeth_model_blue":
             front, mask = _place(front, mask, SIDE, (0, 193))
     if name in BASIN and room.faucet:
         front, mask = _at_basin(front, name, room)
+        if name == "soap":
+            # Water still runs behind the hands until the tap is closed.
+            x, y = room.faucet
+            end = room.drain or (x, min(990, y+365))
+            view, _ = _stream(view.copy(), Image.new("L", view.size, 255),
+                              verified("tap"), room.faucet, end, end[1])
     elif name == "rinse_blue":
         # No known spout. Show a close-up entering from above.
         front, mask = _place(front, mask, 1260, (-169, -98))

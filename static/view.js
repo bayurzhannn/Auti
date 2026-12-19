@@ -226,6 +226,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     function consent(count){
         return `<div class="permission"><b>Обработка в OpenAI</b>
             <p>Будет отправлен снимок без метаданных и текст каждого создаваемого шага. ${count===1?"Один платный запрос.":`До ${count} платных запросов.`} Остановка не отменит уже отправленные запросы.</p>
+            ${toggle("detailed","Высокая детализация. Подготовка может занять больше времени и стоить дороже.",d.detailed)}
             ${toggle("consent","На фото нет людей, документов и личных данных. Разрешаю отправку в OpenAI для этой серии.",false)}</div>`
     }
     const pointInfo={
@@ -685,6 +686,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         }
         if(e.target.id==="preset")return send("ref_select",{preset:e.target.value})
         if(e.target.id==="pointTarget")return showPoint()
+        if(e.target.id==="detailed")q("#consent").checked=false
         if(e.target.name==="method"){
             if(q("#remote"))q("#remote").hidden=e.target.value!=="cloud"
             if(q(".faucetEdit"))q(".faucetEdit").hidden=e.target.value==="cloud"
@@ -747,7 +749,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             const consent=!!q("#consent")?.checked
             if(mode==="cloud"&&!consent)return err("Для отправки фото подтвердите отдельное согласие.")
             const colors=Object.fromEntries(Object.keys(layers).map(key=>[key,q('[data-layer="'+key+'"] input')?.value||d.colors[key]]))
-            return send(a,{colors,consent,mode,teachingModel:q("#teachingModel")?.checked,...(mode!=="cloud"?edits:{})})
+            const detailed=mode==="cloud"&&!!q("#detailed")?.checked
+            return send(a,{colors,consent,mode,detailed,teachingModel:q("#teachingModel")?.checked,...(mode!=="cloud"?edits:{})})
         }
         if(a==="ref_commit"||a==="ref_play"){
             if(!q("#confirmPhotos").checked)return err("Проверьте серию и отметьте подтверждение перед сохранением.")

@@ -241,6 +241,7 @@ def test_consent_and_partial_retry(monkeypatch, scene):
     def edit(payload):
         requests.append(payload)
         if len(requests) == 1:
+            assert payload["quality"] == "medium"
             assert payload["size"] == "2304x1536"
             assert all(step["text"] in payload["prompt"] for step in TEETH)
             return (series.ROOT / "teeth.png").read_bytes()
@@ -272,6 +273,30 @@ def test_consent_and_partial_retry(monkeypatch, scene):
             assert request["images"] == [{"image_url": ref.photo_uri(scene.photo)}]
             assert all(value in request["prompt"] for value in COLORS.values())
             assert "mock" not in json.dumps(request)
+
+
+def test_explicit_detail_for_series_and_single_frame(monkeypatch, scene):
+    cloud(monkeypatch)
+    requests = []
+    def capture(payload):
+        requests.append(payload)
+        return visuals.dental_file("brush", "blue", False).read_bytes()
+    monkeypatch.setattr(ref, "edit_api", capture)
+    draft = Draft(True, scene)
+    steps = TEETH[:1]
+    with ThreadPoolExecutor(2) as pool:
+        event = dict(mode="cloud", colors=COLORS, detailed=True)
+        with pytest.raises(ValueError):
+            draft.begin(steps, event, pool)
+        assert not requests
+        draft.begin(steps, dict(event, consent=True), pool)
+        finish(draft, pool)
+        assert draft.describe(steps)["detailed"] and len(draft.frames) == 1
+        draft.frames.clear()
+        draft.begin(steps, dict(event, consent=True), pool, retry=True)
+        finish(draft, pool)
+    assert [request["quality"] for request in requests] == ["high", "high"]
+    assert len(draft.frames) == 1 and not draft.errors
 
 
 def test_rate_limit_stops_pending(monkeypatch, scene):
