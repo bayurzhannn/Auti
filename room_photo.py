@@ -1,11 +1,14 @@
 """Compose reviewed photographic actions over a common, session-only camera view."""
 from __future__ import annotations
 
+import hashlib
+import io
 from dataclasses import dataclass
+from functools import lru_cache
 
 import cv2
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
 import privacy
 from matcher import BASE, load_index
@@ -28,6 +31,9 @@ class Room:
     dental: Image.Image
     cup: tuple | None
     faucet: tuple | None
+    lever: tuple | None = None
+    drain: tuple | None = None
+    rim: tuple | None = None
 
 
 def verified(key):
@@ -78,15 +84,57 @@ def _erase_brush(view, brush):
     return Image.fromarray(clean)
 
 
+def _basin_points(view, bounds):
+    """Estimate a spout and handle from the overflow, even in an oblique view."""
+    a, b, c, d = bounds
+    width, height, middle = c-a, d-b, (a+c)/2
+    gray = cv2.resize(np.asarray(view.convert("L")), (512, 512), interpolation=cv2.INTER_AREA)
+    contrast = cv2.GaussianBlur(gray, (0, 0), 14).astype(np.int16) - gray
+    contours, _ = cv2.findContours((contrast > 24).astype(np.uint8),
+                                   cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    holes = []
+    for contour in contours:
+        x, y, w, h = cv2.boundingRect(contour)
+        cx, cy = 2*x+w, 2*y+h
+        if (.022*width < 2*w < .115*width and .55 < w/h < 1.88
+                and abs(cx-middle) < width*.17 and cv2.contourArea(contour) > .32*w*h):
+            holes.append((cx, cy))
+
+    def nearest(low, high, center):
+        choices = (p for p in holes if b+height*low <= p[1] <= b+height*high)
+        return min(choices, key=lambda p: abs(p[0]-middle)+abs(p[1]-center), default=None)
+
+    overflow = nearest(.06, .36, b+.19*height)
+    tx, ty = (overflow[0], round(overflow[1]-.15*width)) if overflow else (
+        round(middle), round(b-.06*width))
+    if not (205 <= tx <= 819 and 180 <= ty <= 660):
+        return None, None, None
+    lever = round(tx+.32*(tx-middle)), max(45, round(ty-.17*width))
+    drain = nearest(.40, .86, b+.6*height)
+    if not drain or abs(tx-drain[0]) > .16*width or drain[1] < ty+90:
+        drain = tx, min(990, ty+max(140, round(.395*width)))
+    return (tx, ty), lever, drain
+
+
 def prepare(rgb, boxes):
     """Crop once, keeping the original aspect and the positions of known objects."""
     h, w = rgb.shape[:2]
     size = min(w, h)
     x, y = (w-size)//2, (h-size)//2
+    if 71 in boxes:
+        a, b, c, d = boxes[71]
+        # Keep the whole basin, space above the lever and room below for hands.
+        # Never zoom in more than 2x on a distant or uncertain detection.
+        size = min(size, max(size//2, round((c-a)*1.24), round((d-b)*1.60)))
+        x = max(0, min(w-size, (a+c-size)//2))
+        y = max(0, min(h-size, b-round(.42*size)))
     target = boxes.get(79) or boxes.get(24) or boxes.get(71) or boxes.get(41)
     if target:
         left, top, right, bottom = target
-        # Only move a centred crop if a landmark would be cut off.
+        # Include the actual holder, not just the tips of the bristles.
+        if 79 in boxes and 41 in boxes:
+            a, b, c, d = boxes[41]
+            left, top, right, bottom = min(a, left), min(b, top), max(c, right), max(d, bottom)
         margin = size//12
         if right-left < size-2*margin:
             x = min(w-size, max(0, min(left-margin, max(x, right+margin-size))))
@@ -105,13 +153,18 @@ def prepare(rgb, boxes):
 
     brush = visible_box(79)
     dental = _erase_brush(view, brush) if brush else view
-    faucet = None
+    faucet = lever = drain = None
     if 71 in boxes:
-        a, b, c, _ = boxes[71]
-        tx, ty = round(((a+c)/2-x)*SIDE/size), round((b-y)*SIDE/size)-49
-        if 265 <= tx <= 759 and 230 <= ty <= 620:
-            faucet = tx, ty
-    return Room(view, dental, visible_box(41), faucet)
+        a, b, c, d = boxes[71]
+        bounds = tuple(round(z*SIDE/size) for z in (a-x, b-y, c-x, d-y))
+        faucet, lever, drain = _basin_points(view, bounds)
+    cup = visible_box(41)
+    rim = None
+    if cup:
+        a, b, c, d = cup
+        if 28 <= c-a < 610 and d-b > 45 and b > 60:
+            rim = (a+c)//2, round(b+.10*(d-b))
+    return Room(view, dental, cup, faucet, lever, drain, rim)
 
 
 def _adjust(view, cup, colors, sampled):
@@ -175,17 +228,17 @@ def _place(front, mask, width, offset, mirror=False):
     return fit(front), fit(mask)
 
 
-def _return_to_cup(front, mask, cup):
+def _return_to_cup(front, mask, rim):
     """Fit the wrist to the nearest frame edge and the handle to the real cup rim."""
-    x, y, r, b = cup
-    cx, cy = (x+r)/2, y+.085*(b-y)
-    if not (70 < r-x < 610 and b-y > 94 and cy > 190):
-        return front, mask
+    if not rim:
+        # Let the bottom edge crop the base if there is no real support in view.
+        return _place(front, mask, 1180, (-55, 0))
+    cx, cy = rim
     # The handle enters the rim at (34%, 50.5%). Use a separate matte
     # without the stock cup, also for very light or manually recoloured brushes.
     left = cx < SIDE/2
     distance = min(cx, SIDE-cx)
-    width = round(max(distance/.65, min(1.22*SIDE, cy/.51)))
+    width = round(max(distance/.65, cy/.505))
     offset = round(cx-(.66 if left else .34)*width), round(cy-.505*width)
     return _place(front, _matte("return"), width, offset, left)
 
@@ -193,45 +246,94 @@ def _return_to_cup(front, mask, cup):
 BASIN = {"off", "dry", "soap", "tap", "wet", "wash", "rinse_blue"}
 
 
-def _stream(front, x, y, length):
-    """A soft-edged strip of real water from the reviewed tap card."""
-    jet = front.crop((486, 579, 538, 1024)).resize((54, length))
-    v, u = np.ogrid[:length, :54]
-    distance = abs(u-27)
-    taper = np.clip(1-v/length, 0, 1)
-    alpha = np.clip(23+4*taper-distance, 0, 6)/6
-    alpha *= np.clip(taper*5, 0, 1)*(.45+.46*taper)
-    return jet, Image.fromarray((255*alpha).astype(np.uint8)), (x-27, y)
+@lru_cache(maxsize=1)
+def _lifting_hand():
+    """Use the underhand grip in the reviewed example, only for opening."""
+    data = (BASE / "series" / "hands.png").read_bytes()
+    if hashlib.sha256(data).hexdigest() != "b7b5d48bf5614535dd4683725c90e3fbfc7cf8292b6ec3ad378cab9e01a18cc5":
+        raise ValueError("Проверьте фотографии для мытья рук.")
+    with Image.open(io.BytesIO(data)) as sheet:
+        hand = sheet.crop((0, 0, 511, 511)).convert("RGB")
+    # The warm foreground is separated from the grey-blue tap and tiles.
+    red, green, blue = cv2.split(np.asarray(hand).astype(np.int16))
+    y, x = np.ogrid[:511, :511]
+    grip = (x > 257) & (y > 88) & (y < 266) & (red-blue > 25) & (red-green > 11)
+    # Exclude highlights from the original mixer below the fingertips.
+    grip &= (x > 310) | (y < 139+(x-257)*.75)
+    contours, _ = cv2.findContours(grip.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    matte = np.zeros(grip.shape, np.uint8)
+    cv2.drawContours(matte, [max(contours, key=cv2.contourArea)], -1, 255, -1)
+    matte = cv2.morphologyEx(matte, cv2.MORPH_OPEN, np.ones((4, 4), np.uint8))
+    return hand, Image.fromarray(cv2.GaussianBlur(matte, (0, 0), .85))
 
 
-def _at_basin(front, name, faucet):
+def _stream(hand, mask, source, spout, end, contact):
+    """Follow the projected fall of water. Fade it out at the first contact."""
+    x, y = spout
+    dx, dy = end
+    length = max(1, min(dy, contact, SIDE)-y)
+    width = int(np.clip((dy-y)*.095, 18, 43))
+    left = min(x, dx)-width
+    v, u = np.ogrid[:length, :abs(dx-x)+2*width]
+    axis = x+(dx-x)*v/max(1, dy-y)
+    offset = (u+left-axis)/width
+    jet = cv2.remap(np.asarray(source), (512+offset*48).astype(np.float32),
+                    np.broadcast_to(606+v*417/length, offset.shape).astype(np.float32),
+                    cv2.INTER_LINEAR)
+    progress = v/length
+    alpha = np.clip((.56-.08*progress-abs(offset))*9, 0, 1)
+    alpha *= np.minimum(1, (1-progress)*10)*(.91-.22*progress)
+    layer = Image.fromarray((alpha*255).astype(np.uint8))
+    # Preserve the original mask outside the stream, including skin and foam.
+    water = Image.fromarray(jet)
+    water.putalpha(layer)
+    hand.putalpha(mask)
+    hand.alpha_composite(water, dest=(left, y))
+    return hand.convert("RGB"), hand.getchannel("A")
+
+
+def _at_basin(front, name, room):
     """Match the contact point in each library image to the same fixed spout."""
-    x, y = faucet
-    if name == "rinse_blue":
-        width = round(max((SIDE-x)/.54, SIDE*.89))
-        return _place(front, _matte("running"), width, (round(x-width*.45), round(y-width*.255)))
+    x, y = room.faucet
+    dx, dy = room.drain or (x, min(990, y+365))
+    contact = dy
     if name in ("off", "tap"):
-        # Keep fingers on the lever, including when the camera is above the basin.
-        width = round(max((SIDE-x)/.53, SIDE*.94))
-        shift = 220 if name == "tap" else 189
-        offset = round(x-.46*width), round(y-shift-.20*width)
-        hand, alpha = _place(verified("off") if name == "tap" else front, _matte("off_hit"), width, offset)
-        if name == "tap":
-            jet, opacity, point = _stream(front, x, y, min(SIDE-y, 468))
-            hand.paste(jet, point)
-            alpha.paste(opacity, point)
-        return hand, alpha
-    mask = _matte(name + "_hit")
-    if name in ("wet", "wash"):
-        # Preserve the photographic stream and foam between the hands.
-        water = np.array(mask)
-        water[418:580, 484:539] = 235
-        water[543:748, 470:550] = 255
-        water[728:, 454:568] = np.maximum(water[728:, 454:568], 180)
-        mask = Image.fromarray(cv2.GaussianBlur(water, (0, 0), 1.4))
-    width = round(max(SIDE, (SIDE-y)/.585))
-    offset_y = SIDE-width if name in ("soap", "dry") else round(y-width*.41)
-    return _place(front, mask, width, (x-width//2, offset_y))
+        lx, ly = room.lever or (x, max(45, y-150))
+        left = lx < SIDE*.43
+        if name == "off":
+            width = round(max(650, (lx if left else SIDE-lx)/.54))
+            offset = round(lx-(.55 if left else .45)*width), round(ly-.20*width)
+            return _place(front, _matte("off_hit"), width, offset, left)
+        width = round(max(740, (lx if left else SIDE-lx)/.44))
+        offset = round(lx-(.45 if left else .55)*width), round(ly-.247*width)
+        hand, alpha = _place(*_lifting_hand(), width, offset, left)
+    elif name == "rinse_blue":
+        cx, cy = round(x+.48*(dx-x)), round(y+.48*(dy-y))
+        left = cx < SIDE*.40
+        width = round(max(728, (cx if left else SIDE-cx)/.54))
+        offset = round(cx-(.55 if left else .45)*width), round(cy-.55*width)
+        hand, alpha = _place(front, _matte("rinse_blue_hit"), width, offset, left)
+        contact = cy+round(width*.045)
+    else:
+        mask = _matte(name + "_hit")
+        if name in ("soap", "dry"):
+            # These photographs continue past the left or both side edges.
+            return _place(front, mask, SIDE, (0, 92 if name == "soap" else 85))
+        # Keep the wrists in the frame and leave the outline of the sink visible.
+        width = round(np.clip((SIDE-y)/.585, 680, 1024))
+        cx = round(x+.55*(dx-x))
+        top = max(SIDE-width, round(y-.41*width))
+        # The original water is visible between the fingers. Join the new
+        # stream at the hands, without extending the old one over the vanity.
+        opacity = np.array(mask)
+        fade = np.linspace(1, 0, 204)[:, None]
+        opacity[820:, 420:590] = np.minimum(opacity[820:, 420:590],
+            255*np.maximum(fade, np.clip((abs(np.arange(420, 590)-512)-32)/38, 0, 1)))
+        mask = Image.fromarray(opacity)
+        hand, alpha = _place(front, mask, width, (cx-width//2, top))
+        contact = top+round(width*.60)
+    return _stream(hand, alpha, front if name == "tap" else verified("tap"),
+                   room.faucet, (dx, dy), contact)
 
 
 def _bag_background(view, accent):
@@ -272,10 +374,12 @@ def compose(room, front, name, *, colors=None, sampled=None, accent=None):
             # Keep the lifted brush clear of the tumbler.
             shift = -130 if sum(room.cup[::2]) > SIDE else 130
             front, mask = _place(front, mask, SIDE, (shift, 0))
-        if name == "holder_blue" and room.cup:
-            front, mask = _return_to_cup(front, mask, room.cup)
+        if name == "holder_blue":
+            front, mask = _return_to_cup(front, mask, room.rim)
+        if name == "teeth_model_blue":
+            front, mask = _place(front, mask, SIDE, (0, 193))
     if name in BASIN and room.faucet:
-        front, mask = _at_basin(front, name, room.faucet)
+        front, mask = _at_basin(front, name, room)
     elif name == "rinse_blue":
         # No known spout. Show a close-up entering from above.
         front, mask = _place(front, mask, 1260, (-169, -98))
@@ -285,7 +389,6 @@ def compose(room, front, name, *, colors=None, sampled=None, accent=None):
         down = DROP[name]
         front = front.crop((0, -down, SIDE, SIDE-down))
         mask = mask.crop((0, -down, SIDE, SIDE-down))
-    # A uniform shallow depth of field keeps the room legible. The action
-    # stays sharp, and landmarks do not float when moving between steps.
-    pixels = cv2.GaussianBlur(np.asarray(view), (0, 0), 1.15)
-    return Image.composite(front, Image.fromarray(pixels), mask)
+    # Keep fine reference details such as the handle and the rim of the cup.
+    return Image.composite(front, view, mask).filter(
+        ImageFilter.UnsharpMask(radius=1.05, percent=45, threshold=5))

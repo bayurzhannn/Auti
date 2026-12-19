@@ -59,9 +59,9 @@ def read_photo(encoded):
             if (im.width * im.height > 25_000_000 or min(im.size) < 240 or max(im.size) > 8192
                     or getattr(im, "n_frames", 1) != 1):
                 raise ValueError()
-            im.draft("RGB", (1536, 1536))
+            im.draft("RGB", (2048, 2048))
             view = ImageOps.exif_transpose(im)
-            view.thumbnail((1440, 1440))
+            view.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
             rgba = view.convert("RGBA")
             image = Image.new("RGB", rgba.size, "white")
             image.paste(rgba, mask=rgba.getchannel("A"))
@@ -88,7 +88,14 @@ def detector():
 
 def locate(rgb):
     scale = 640 / max(rgb.shape[:2])
-    tile = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    # Normalize only the detector input. Two-stage downsampling keeps thin
+    # rims visible to the model while the renderer retains the original detail.
+    if max(rgb.shape[:2]) > 1440:
+        preview = Image.fromarray(rgb)
+        preview.thumbnail((1440, 1440))
+        rgb = np.asarray(preview)
+    tile_scale = 640 / max(rgb.shape[:2])
+    tile = cv2.resize(rgb, None, fx=tile_scale, fy=tile_scale, interpolation=cv2.INTER_AREA)
     canvas = np.full((640, 640, 3), 114, np.uint8)
     h, w = tile.shape[:2]
     canvas[:h, :w] = tile
@@ -193,17 +200,17 @@ def card(step):
 
 
 NOTES = {
-    "tap": "Рука включает воду за ручку именно этого крана. Струя только появилась.",
-    "wet": "Две раскрытые ладони под струёй, без пены.",
+    "tap": "Пальцы касаются ручки именно этого крана и открывают её. Тонкая струя идёт от носика в чашу раковины.",
+    "wet": "Две раскрытые ладони без пены над чашей. Струя из носика попадает точно в середину ладоней.",
     "soap": "Мыло в руках, на ладонях видна пена. Если мыло жидкое, используй дозатор со снимка.",
-    "wash": "Струя смывает пену с рук.",
-    "off": "Рука перекрывает воду движением, обратным первому. Струи больше нет.",
+    "wash": "Вода из носика смывает остатки пены с пальцев в раковину. Ладони повёрнуты боком, мыла в руках нет.",
+    "off": "Ладонь сверху касается той же ручки крана и возвращает её в закрытое положение. Вода больше не течёт.",
     "dry": "Обе руки вытирают тем же полотенцем. Его нет на прежнем месте.",
     "brush": "Рука берёт единственную щётку за ручку и вынимает её из стакана.",
     "paste": "Небольшая капля пасты из тюбика попадает прямо на щетину.",
     "teeth": "Крупный план щётки с пастой, которую рука поднимает к камере. Без рта и губ.",
-    "rinse": "Головка щётки находится прямо под струёй воды из крана.",
-    "holder": "Рука опускает щётку ручкой вниз в стакан. Щетина направлена вверх.",
+    "rinse": "Щётка поперёк струи. Тонкая струя из носика попадает точно на щетину, капли стекают в раковину.",
+    "holder": "Основание стакана стоит на столешнице, под ним видна тень. Рука отпускает ручку внутри стакана. Щетина направлена вверх.",
     "bag": "Рука открывает молнию на этом рюкзаке.",
     "zip": "Рука застёгивает наполненный рюкзак.",
     "wc": "Покажи только сам предмет и его положение. Без людей.",

@@ -340,7 +340,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 if(header[0]===137)throw Error()
                 bitmap=await createImageBitmap(file,{imageOrientation:"from-image"})
                 if(Math.min(bitmap.width,bitmap.height)<240)throw Error()
-                const scale=Math.min(1,1440/Math.max(bitmap.width,bitmap.height))
+                const scale=Math.min(1,2048/Math.max(bitmap.width,bitmap.height))
                 const canvas=document.createElement("canvas")
                 canvas.width=Math.round(bitmap.width*scale)
                 canvas.height=Math.round(bitmap.height*scale)
