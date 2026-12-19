@@ -10,6 +10,7 @@ from uuid import uuid4
 import streamlit as st
 from PIL import Image
 
+import clips
 import demo
 import family
 import privacy
@@ -71,7 +72,7 @@ def home():
         prefs = family.DEFAULTS.copy()
     ss.update(uid="", tab="home", prefs=prefs, color=prefs["color"], model_teeth=prefs["model"],
               room="", paused="", resuming=0, voice=prefs["voice"], screen="home", error="", jobs={}, title="", details="", directory=None,
-              steps=[], images={}, seed=art.new_seed(), auto=prefs["voice"]=="auto", notice="", choices={},
+              steps=[], images={}, clips={}, symbols=prefs["symbols"], seed=art.new_seed(), auto=prefs["voice"]=="auto", notice="", choices={},
               index=0, revision=uuid4().hex, audio=None)
 
 
@@ -80,7 +81,30 @@ def row(step):
 
 
 def label(step):
-    return {k: step[k] for k in ("text", "tags", "image_prompt", "seed", "source", "color", "model", "room", "setting", "reviewed") if k in step}
+    keys = ("text", "tags", "image_prompt", "seed", "source", "color", "model", "room",
+            "setting", "reviewed", "clip", "clip_reviewed")
+    return {**{k: step[k] for k in keys if k in step}, "symbols": ss.symbols}
+
+
+def displayed(step):
+    photo = ss.images.get(step["id"])
+    if ss.symbols and photo and photo != PLACEHOLDER:
+        return visuals.symbol_for(photo, step) or photo
+    return photo
+
+
+def remove_clip(step):
+    step.pop("clip", None)
+    step.pop("clip_reviewed", None)
+    ss.clips.pop(step["id"], None)
+
+
+def needs_review(step):
+    photo = ss.images.get(step["id"])
+    if not photo or photo == PLACEHOLDER:
+        return False
+    return (privacy.review_needed(photo, step) or
+            (bool(step.get("clip")) and step.get("clip_reviewed") != step["clip"]))
 
 
 def set_brush(color, model):
@@ -106,6 +130,7 @@ def open_quest(choice):
         ss.title, items = choice, demo.steps(choice)
     ss.steps = [row(s) for s in items]
     ss.room = items[0].get("room", "")
+    ss.symbols = bool(items[0].get("symbols", ss.prefs["symbols"]))
     if isinstance(items[0].get("seed"), int):
         ss.seed = items[0]["seed"]
     for step in items:
@@ -119,6 +144,15 @@ def open_quest(choice):
             if ss.directory:
                 file = saved_picture(file)
             digest = privacy.inspect_file(file)
+            if step.get("clip") and ss.directory:
+                video = choice / f"step_{n}.webp"
+                try:
+                    clips.checked_bytes(video, step["clip"])
+                    ss.clips[step["id"]] = video
+                except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+                    failure("stored clip", exc)
+                    remove_clip(step)
+                    ss.notice = "Видео недоступно. Для этого шага оставлен первый кадр."
             if digest in privacy.approved() and step.get("source") != "upload":
                 sample = load_index().get(file.stem)
                 if sample:
@@ -127,6 +161,7 @@ def open_quest(choice):
             ss.images[step["id"]] = file
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
             failure("stored card", exc)
+            remove_clip(step)
             fallback = art.local(step, ss.seed)
             ss.images[step["id"]] = fallback.path
             step["source"] = fallback.source
@@ -193,6 +228,7 @@ def sync(event):
         ss.resuming = 0
     ss.title, ss.steps = title, updated
     ss.images = {s["id"]: ss.images[s["id"]] for s in updated if s["id"] in ss.images}
+    ss.clips = {k: path for k, path in ss.clips.items() if k in ss.images}
     validate_task(ss.title)
 
 
@@ -220,6 +256,24 @@ def prepare(redraw=None):
 
 def poll():
     expired = time.monotonic() >= ss.deadline
+    if "clip" in ss.jobs:
+        job = ss.jobs["clip"]
+        if not expired and not job.done():
+            return
+        ss.screen = "preview"
+        ss.jobs.clear()
+        if not job.done():
+            job.cancel()
+            raise ValueError("Проверка заняла слишком много времени. Возьмите ролик покороче.")
+        poster, clip, digest = job.result()
+        step = ss.steps[ss.clip_index]
+        remove_clip(step)
+        step.pop("reviewed", None)
+        step.update(clip=digest, source="upload", retry=False)
+        ss.images[step["id"]] = poster
+        ss.clips[step["id"]] = clip
+        ss.notice = f"Шаг {ss.clip_index + 1}. Откройте видео и проверьте весь повтор перед показом."
+        return
     if "plan" in ss.jobs:
         job = ss.jobs["plan"]
         if not expired and not job.done():
@@ -261,6 +315,7 @@ def poll():
             ss.notice = "Новой картинки нет. Сохранили прежнюю. Проверьте ключи или выберите свой файл."
             continue
         step.pop("reviewed", None)
+        remove_clip(step)
         ss.images[key] = result.path
         step.update(seed=result.seed, source=result.source)
         if result.prompt:
@@ -287,6 +342,7 @@ def upload(index, payload):
     atomic_write(path, buf.getvalue())
     privacy.inspect_file(path)
     step.pop("reviewed", None)
+    remove_clip(step)
     step.update(source="upload", retry=False)
     ss.images[step["id"]] = path
     ss.notice = ""
@@ -311,13 +367,17 @@ def confirm_frames(approved):
         path = ss.images.get(item["id"])
         if not path or path == PLACEHOLDER:
             raise ValueError("Сначала добавьте картинки для всех шагов.")
-        if privacy.review_needed(path, item):
+        if item.get("clip"):
+            clips.checked_bytes(ss.clips.get(item["id"]), item["clip"])
+        if needs_review(item):
             if not approved:
                 raise ValueError("Проверьте, что на всех кадрах нет лиц, и подтвердите просмотр.")
             digest = privacy.inspect_file(path)
             if ss.shown.get(item["id"]) != digest:
                 raise ValueError("Кадр изменился. Проверьте картинки заново.")
             item["reviewed"] = digest
+            if item.get("clip"):
+                item["clip_reviewed"] = item["clip"]
 
 
 def progress(action, value=None):
@@ -335,7 +395,10 @@ def save(play, event):
     confirm_frames(event.get("review") is True)
     files = [ss.images[s["id"]] for s in ss.steps]
     if not ss.directory or ss.original != snapshot():
-        ss.directory = library.save_task(ss.title, [label(s) for s in ss.steps], files, ss.directory)
+        ss.directory = library.save_task(ss.title, [label(s) for s in ss.steps], files, ss.directory,
+                                         clips=[ss.clips.get(s["id"]) for s in ss.steps])
+        ss.clips = {s["id"]: ss.directory / f"step_{n}.webp" for n, s in enumerate(ss.steps, 1)
+                    if s.get("clip")}
         ss.images = {s["id"]: ss.directory / f"step_{n}.jpg" for n, s in enumerate(ss.steps, 1)}
         ss.original = snapshot()
         current = family.key(ss.directory)
@@ -378,6 +441,7 @@ def dispatch(event):
             ss.prefs = family.change("settings", value=event["prefs"])["settings"]
             ss.auto = ss.prefs["voice"] == "auto"
             ss.voice = ss.prefs["voice"]
+            ss.symbols = ss.prefs["symbols"]
             ss.color, ss.model_teeth = ss.prefs["color"], ss.prefs["model"]
         elif action == "support" and uid in ss.choices:
             family.change("support", uid, event["support"])
@@ -412,6 +476,30 @@ def dispatch(event):
         sync(event)
         ss.voice = event.get("voice") if event.get("voice") in ("auto", "button", "off") else ss.voice
         ss.auto = ss.voice == "auto"
+        if action == "format":
+            ss.symbols = event.get("symbols") is True
+            return
+        if action == "clip":
+            ss.clip_index = int(event["index"])
+            validate_step(ss.steps[ss.clip_index]["text"])
+            ss.jobs = {"clip": pool().submit(clips.prepare, event["media"], art.CACHE_DIR)}
+            ss.deadline = time.monotonic() + 60
+            ss.screen = "loading"
+            return
+        if action == "still":
+            remove_clip(ss.steps[event["index"]])
+            ss.notice = "Оставили первый кадр. Для сохранения изменений нажмите «Сохранить»."
+            return
+        if action == "restore":
+            item = ss.steps[event["index"]]
+            replacement = art.local(item, ss.seed)
+            if replacement.path == PLACEHOLDER:
+                raise ValueError("Нет готового кадра для этой фразы. Выберите своё фото.")
+            remove_clip(item)
+            item.pop("reviewed", None)
+            item.update(source="local", retry=False)
+            ss.images[item["id"]] = visuals.adapt(item, ss.color, ss.model_teeth) or replacement.path
+            return
         if action == "brush":
             set_brush(event["color"], event["model"])
             return
@@ -425,7 +513,7 @@ def dispatch(event):
             check_steps()
             confirm_frames(event.get("review") is True)
             ss.download = base64.b64encode(schedule_pdf(ss.title, [s["text"] for s in ss.steps],
-                                                          [ss.images[s["id"]] for s in ss.steps])).decode()
+                                                          [displayed(s) for s in ss.steps])).decode()
         elif action in ("save", "play"):
             save(action == "play", event)
     elif ss.screen == "player":
@@ -515,13 +603,16 @@ def cards():
                         first = PLACEHOLDER
                 except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                     first = PLACEHOLDER
+            if items[0].get("symbols", ss.prefs["symbols"]) and first != PLACEHOLDER:
+                first = visuals.symbol_for(first, items[0]) or first
             uid = family.key(choice)
             ss.choices[uid] = choice
             ss.covers[uid] = (name, first, items[0])
             result.append(dict(id=uid, title=name, count=len(items), saved=saved,
                                keywords=" ".join(word for s in items for word in (s["text"], *s["tags"])
                                                  if isinstance(word, str)),
-                               duplicate=not saved and name in saved_names, image=picture(first, True)))
+                               duplicate=not saved and name in saved_names, image=picture(first, True),
+                               symbol=first.parent == BASE / "symbols"))
         except (OSError, ValueError, TypeError, KeyError) as exc:
             failure("library entry", exc)
             ss.error = "Один из квестов повреждён. Остальные можно открыть."
@@ -539,20 +630,22 @@ def model():
         out.update(cards=cards(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
                    today=date.today().isoformat(), **family.summary(data))
     elif ss.screen == "loading":
-        out.update(planning="plan" in ss.jobs, pending=len(ss.jobs), total=len(ss.steps))
+        out.update(checking="clip" in ss.jobs, planning="plan" in ss.jobs, pending=len(ss.jobs), total=len(ss.steps))
     elif ss.screen == "preview":
         ss.shown = {s["id"]: privacy.inspect_file(ss.images[s["id"]]) for s in ss.steps
                     if s["id"] in ss.images and ss.images[s["id"]] != PLACEHOLDER}
         out["rows"] = [dict(id=s["id"], text=s["text"], retry=s.get("retry", False),
                             personal=s.get("source") == "upload",
-                            image=picture(ss.images[s["id"]], "review") if s["id"] in ss.images else "",
+                            clip=clips.uri(ss.clips.get(s["id"]), s),
+                            image=picture(displayed(s), "review") if s["id"] in ss.images else "",
                             missing=s.get("source") == "placeholder" or ss.images.get(s["id"]) == PLACEHOLDER)
                        for s in ss.steps]
         out["saved"] = bool(ss.directory)
         out.update(color=ss.color, dental=any(visuals.dental_id(s) for s in ss.steps),
                    modelTeeth=ss.model_teeth, resuming=ss.resuming,
-                   review=any(privacy.review_needed(ss.images[s["id"]], s)
-                              for s in ss.steps if s["id"] in ss.images and ss.images[s["id"]] != PLACEHOLDER))
+                   symbols=ss.symbols, review=any(needs_review(s) for s in ss.steps),
+                   hasSymbols=any(visuals.symbol_for(ss.images[s["id"]], s) for s in ss.steps
+                                  if s["id"] in ss.images and ss.images[s["id"]] != PLACEHOLDER))
         out["pdf"] = ss.pop("download", None)
         try:
             out["stats"] = library.stats(ss.directory) if ss.directory else {}
@@ -565,7 +658,8 @@ def model():
         confirm_frames(False)
         out.update(index=ss.index, total=len(ss.steps), text=step["text"], paused=ss.paused,
                    after=ss.steps[ss.index+1]["text"] if ss.index+1 < len(ss.steps) else "",
-                   image=picture(ss.images[step["id"]]), voice=ss.get("voice_id"))
+                   image=picture(displayed(step)), voice=ss.get("voice_id"),
+                   clip=clips.uri(ss.clips.get(step["id"]), step))
         if ss.audio:
             if not ss.audio.done():
                 out["waiting"] = True
@@ -576,10 +670,12 @@ def model():
                 except Exception as exc:
                     failure("voice file", exc)
                     out["sound"] = ""
+    elif ss.screen == "finale":
+        out.update(total=len(ss.steps))
     return dict(out, error=ss.error)
 
 
-if "revision" not in ss or "prefs" not in ss:
+if "revision" not in ss or "prefs" not in ss or "clips" not in ss:
     home()
 try:
     state = model()

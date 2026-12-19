@@ -19,6 +19,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const btn = (action, text, cls="", attr="") =>
         `<button type="button" class="${cls}" data-action="${action}" ${attr}>${text}</button>`
     Object.assign(icons,{
+        shapes:"M9 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 12h9v9h-9zM14 8l4-6 4 6zM2 20l5-7 4 7z",
+        film:"M3 5h13v14H3zM16 10l6-4v12l-6-4Z",
         books:"M3 4h5v16H3zM8 4h5v16H8zM14 5l4-1 4 15-4 1zM3 15h10",
         day:"M3 6q0-1 2-1h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2zM7 3v4M17 3v4M3 10h18M8 15l3 3 5-5",
         chart:"M4 20V11h3v9zM11 20V4h3v16zM18 20V8h3v12z",
@@ -52,18 +54,96 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         `<option value="${esc(id)}" ${val===id?"selected":""}>${esc(label)}</option>`).join("")
     const voice=value=>`<label>Озвучка шагов<select id="voice">${choices({button:"По кнопке",off:"Без звука",auto:"Автоматически"},value)}</select></label>`
     const toggle=(id,label,on)=>`<label class="toggle"><input id="${id}" type="checkbox" ${on?"checked":""}>${label}</label>`
+    // Keep audio and original video files out of the app. Only the frames below
+    // can appear in the silent loop, after the local check and adult review.
+    async function sampleVideo(file){
+        if(file.type==="image/gif" || /\.gif$/i.test(file.name)){
+            const gif=await new Promise((resolve,reject)=>{
+                const reader=new FileReader()
+                reader.onload=()=>resolve(reader.result.split(",")[1])
+                reader.onerror=reject
+                reader.readAsDataURL(file)
+            })
+            return {gif}
+        }
+        const video=document.createElement("video")
+        video.muted=true
+        video.playsInline=true
+        video.preload="auto"
+        const wait=name=>new Promise((resolve,reject)=>{
+            const finish=error=>{
+                video.removeEventListener(name,ready)
+                video.removeEventListener("error",failed)
+                clearTimeout(limit)
+                if(error)reject(Error())
+                else resolve()
+            }
+            const ready=()=>finish(false),failed=()=>finish(true)
+            const limit=setTimeout(failed,5000)
+            video.addEventListener(name,ready)
+            video.addEventListener("error",failed)
+        })
+        const url=URL.createObjectURL(file)
+        try{
+            const ready=wait("loadeddata")
+            video.src=url
+            await ready
+            const duration=Math.round(video.duration*1000)
+            if(!Number.isFinite(duration)||duration<250||duration>6000)throw Error()
+            const canvas=document.createElement("canvas")
+            canvas.height=canvas.width=480
+            const ctx=canvas.getContext("2d")
+            const scale=480/Math.max(video.videoWidth,video.videoHeight)
+            const width=video.videoWidth*scale,height=video.videoHeight*scale
+            const frames=[], count=Math.floor(duration/125)
+            for(let i=0;i<count;i++){
+                if(i){
+                    const next=wait("seeked")
+                    video.currentTime=video.duration*i/count
+                    await next
+                }
+                ctx.fillStyle="white"
+                ctx.fillRect(0,0,480,480)
+                ctx.drawImage(video,(480-width)/2,(480-height)/2,width,height)
+                frames.push(canvas.toDataURL("image/jpeg",.9).split(",")[1])
+            }
+            return {duration,frames}
+        }finally{
+            video.removeAttribute("src")
+            video.load()
+            URL.revokeObjectURL(url)
+        }
+    }
+    function clipButton(){
+        return btn("loop",ic("play")+"Показать видео","movie",'aria-pressed="false"')
+    }
+    function toggleLoop(el,playing){
+        const modal=el.closest(".inspect")
+        const item=modal?rows[Number(modal.dataset.index)]:d
+        const img=modal?modal.querySelector("img"):q(".scene")
+        img.src=playing?item.clip:item.image
+        el.setAttribute("aria-pressed",String(playing))
+        el.innerHTML=playing?ic("pause")+"Остановить":ic("play")+"Показать видео"
+    }
+    function format(value){
+        return `<fieldset class="format"><legend>Готовые карточки</legend><div>${[["photo","Фото","photo"],["symbols","Пиктограммы","shapes"]].map(([id,text,icon])=>
+            `<label><input type="radio" name="format" value="${id}" ${value===(id==="symbols")?"checked":""}>
+            <span>${ic(icon)}${text}</span></label>`).join("")}</div></fieldset>`
+    }
     function brush(color,model){
         return `<fieldset><legend>Цвет щётки</legend><div class="palette">${Object.entries({mint:"Мятная",blue:"Синяя",pink:"Розовая"}).map(([id,name])=>
             `<label><input type="radio" name="color" value="${id}" ${color===id?"checked":""}><span><i class="${id}"></i>${name}</span></label>`).join("")}</div></fieldset>
-            ${toggle("model","Показать чистку на макете зубов",model)}`
+            ${d.screen==="preview"&&d.symbols?"":toggle("model","На фото показать макет зубов",model)}`
     }
     function settings(){
         return `<dialog class="settings"><div class="line"><h2>Настройки семьи</h2>${iconBtn("cancel","close","Закрыть")}</div>
-            <p>Для всех квестов на этом компьютере.</p>${voice(prefs.voice)}
-            ${toggle("calm","Без анимации",prefs.calm)}${toggle("large","Крупный текст в плеере",prefs.large)}
+            <p>Для всех квестов на этом компьютере.</p>${format(prefs.symbols)}
+            <div class="settingsPair">${voice(prefs.voice)}
+            <label>Награда в конце<select id="reward">${choices({star:"Звезда",check:"Галочка",plain:"Только текст"},prefs.reward)}</select></label></div>
+            ${toggle("calm","Без анимации интерфейса",prefs.calm)}${toggle("large","Крупный текст в плеере",prefs.large)}
             ${toggle("after","Показать следующий шаг текстом",prefs.next)}
             <h3>Для новых квестов о чистке зубов</h3>${brush(prefs.color,prefs.model)}
-            <p class="note">Кадры без лиц включены всегда. Свои фотографии проверьте перед показом ребёнку.</p>
+            <p class="note">Видео без звука. Движение начинается по нажатию. Встроенные карточки всегда без лиц.</p>
             ${btn("settings","Сохранить настройки","primary fill")}</dialog>`
     }
     function home(){
@@ -95,7 +175,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const message=term?"По этому запросу квестов нет.":filter==="star"?"Нажмите на сердечко рядом с любимым квестом.":"Здесь появятся ваши сохранённые квесты."
         q(".grid").innerHTML=filtered.map(c=>{
             const star=d.stars.includes(c.id), pos=d.resume[c.id]
-            return `<div class="tile">${btn("open",`<span class="art"><img alt="" src="${c.image}">${pos?`<b>Продолжить с шага ${pos+1}</b>`:""}</span>
+            return `<div class="tile">${btn("open",`<span class="art${c.symbol?" symbol":""}"><img alt="" src="${c.image}">${pos?`<b>Продолжить с шага ${pos+1}</b>`:""}</span>
                 <span class="desc"><span><strong>${esc(c.title)}</strong><small>${ic("stack")}${count(c.count)}${c.saved?" · Мой квест":""}</small></span>
                 <i>${ic("right")}</i></span>`,"quest",`data-choice="${esc(c.id)}"`)}
                 ${btn("star",ic("heart"),"heart",`aria-pressed="${star}" data-choice="${esc(c.id)}" ${attr(star?"Убрать из избранного":"В избранное")}`)}</div>`
@@ -149,6 +229,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${errors}<div class="buttons">${btn("create",d.error?"Повторить":"Составить шаги","primary")}${btn("manual","Ввести вручную")}</div></section>`
     }
     function loading(){
+        if(d.checking)return `${top}<section class="narrow paper center" role="status"><h1>Проверяем видео</h1><p>Просматриваем кадры на этом компьютере. Звук не сохраняется.</p></section>`
         const n = d.total - d.pending
         return `${top}<section class="narrow paper center" aria-live="polite">
             <h1>${d.planning?"ИИ думает…":"Готовим картинки"}</h1>
@@ -159,11 +240,13 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
 
     function list(){
         return rows.map((s,i)=>`<article data-index="${i}">
-            <div class="thumbnail">${s.image?btn("inspect",`<img src="${s.image}" alt="${esc(s.text)}">${ic("search")}`,"enlarge",attr("Увеличить шаг "+(i+1))):ic("photo")}</div>
+            <div class="thumbnail">${s.image?btn("inspect",`<img src="${s.image}" alt="${esc(s.text)}">${ic(s.clip?"play":"search")}`,"enlarge",attr("Увеличить шаг "+(i+1))):ic("photo")}</div>
             <div class="fields"><label>Шаг ${i+1}<input maxlength="85" value="${esc(s.text)}" placeholder="Напишите одно действие"></label>
             ${s.missing?'<strong class="warn">Нужна картинка</strong>':""}
-            <div class="buttons">${btn("redraw",ic("repeat")+(s.retry?"Повторить":"Перерисовать"),"link")}
-            ${btn("upload",ic("photo")+"Своё фото","link")}</div></div>
+            <div class="buttons">${btn("upload",ic("photo")+"Своё фото","link")}
+            ${btn("clip",ic("film")+(s.clip?"Заменить видео":"GIF / видео"),"link",attr("До 6 секунд и 12 МБ, без звука"))}
+            ${s.clip?btn("still","Оставить кадр","link"):""}
+            ${s.personal?btn("restore",ic("repeat")+"Вернуть карточку","link"):btn("redraw",ic("repeat")+(s.retry?"Повторить":"Перерисовать"),"link")}</div></div>
             <div class="sort">${iconBtn("up","up","Выше",i===0)}${iconBtn("down","down","Ниже",i===rows.length-1)}
             ${iconBtn("remove","bin","Убрать шаг",rows.length<=1)}</div></article>`).join("")
     }
@@ -173,6 +256,11 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         dialog.dataset.index=i
         dialog.querySelector("h2").textContent=`Шаг ${i+1} из ${rows.length}`
         dialog.querySelector("img").src=s.image
+        dialog.querySelector(".movieSlot").innerHTML=s.clip?clipButton():""
+        dialog.onclose=()=>{
+            dialog.querySelector("img").removeAttribute("src")
+            dialog.querySelector(".movieSlot").innerHTML=""
+        }
         dialog.querySelector("p").textContent=s.text
         dialog.querySelector("[data-action=prevPic]").disabled=!rows[i-1]?.image
         dialog.querySelector("[data-action=nextPic]").disabled=!rows[i+1]?.image
@@ -183,21 +271,21 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const help=Object.keys(stats).filter(k=>k.startsWith("help_")).sort((a,b)=>stats[b]-stats[a])[0]
         const most=Object.keys(stats).filter(k=>k.startsWith("back_")).sort((a,b)=>stats[b]-stats[a])[0]
         return `${top}<section class="editor"><h1>Подготовка квеста</h1>
-            <p>Нажмите на фото, чтобы рассмотреть его. На каждом шаге оставьте одно действие, до шести слов.</p>
+            <p>Нажмите на кадр, чтобы увеличить. Для каждого шага подойдёт фото или видео до 6 секунд и 12 МБ.</p>
             ${d.notice?`<p class="notice" role="status">${esc(d.notice)}</p>`:""}${errors}
-            <div class="split"><div id="listArea"><div id="list">${list()}</div>
+            <div class="mediaStatus" role="status"></div><div class="split"><div id="listArea"><div id="list">${list()}</div>
             <div class="buttons space">${btn("add",ic("plus")+"Добавить шаг","",rows.length>=8?"disabled":"")}
             ${d.saved?btn("delete",ic("bin")+"Удалить квест","danger"):""}</div>
             ${d.saved?`<p class="note">Завершено раз — ${Number(stats.complete||0)}${most?` · Чаще возвращаются с шага ${Number(most.slice(5))}`:""}${help?` · Чаще просят помощи на шаге ${Number(help.slice(5))}`:""}</p>`:""}</div>
-            <aside class="paper setup">${title}${voice(d.voiceMode)}
-            ${d.dental?brush(d.color,d.modelTeeth)+`<small>Выбор меняет готовую серию в мятной ванной. Ваши фото останутся на месте.</small>`:""}
+            <aside class="paper setup">${title}${d.hasSymbols?format(d.symbols):""}${voice(d.voiceMode)}
+            ${d.dental?brush(d.color,d.modelTeeth)+`<small>Цвет изменится во всей готовой серии. Ваши фото и видео сохранятся.</small>`:""}
             <div class="safe">${ic("shield")}<span>Кадры без лиц</span></div>
-            ${d.review?toggle("review","Проверено взрослым. Лиц нет, все кадры подходят.",false):
-                `<small>Для знакомой обстановки можно добавить свои фото предметов и рук.</small>`}
+            ${d.review?toggle("review","Все кадры и видео проверены. Лиц нет, ребёнку подходит.",false):
+                `<small>Снимайте знакомые предметы и руки. Видео будет без звука.</small>`}
             <div class="actions"></div></aside></div>
             <dialog><h2>Удалить квест?</h2><p>Он исчезнет из библиотеки и плана дня.</p><div class="buttons">${btn("cancel","Отмена")}${btn("confirm","Удалить","danger")}</div></dialog>
             <dialog class="inspect"><div class="line"><h2></h2>${iconBtn("cancel","close","Закрыть")}</div>
-            <img alt=""><p></p><div class="line">${btn("prevPic",ic("back")+"Назад")}${btn("nextPic","Дальше"+ic("go"),"primary")}</div></dialog></section>`
+            <img alt=""><div class="movieSlot"></div><p></p><div class="line">${btn("prevPic",ic("back")+"Назад")}${btn("nextPic","Дальше"+ic("go"),"primary")}</div></dialog></section>`
     }
     function actions(){
         const ready=rows.every(s=>s.image&&!s.missing)
@@ -209,17 +297,20 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             btn("prepare",d.error||rows.some(s=>s.missing)?"Повторить":"Подготовить картинки","primary fill")
         q('[data-action=add]').disabled=rows.length>=8
     }
+    function segments(pos){
+        return Array.from({length:d.total},(_,i)=>`<i class="${i===pos?"current":i<pos?"done":""}"></i>`).join("")
+    }
     function player(){
         if(d.paused)return `<section class="pause center"><i>${ic(d.paused==="help"?"help":"pause")}</i>
             <h1>${d.paused==="help"?"Позови взрослого":"Пауза"}</h1>
             <p>${d.paused==="help"?"Покажи этот экран взрослому рядом.":"Можно отдохнуть."}</p>
             ${btn("continue",ic("play")+"Продолжить","primary")}${btn("edit","Родителю","quiet")}</section>`
-        const dots=Array.from({length:d.total},(_,i)=>`<i class="${i===d.index?"current":i<d.index?"done":""}"></i>`).join("")
+        const dots=segments(d.index)
         return `<section class="player center"><header>${btn("edit",ic("back")+"Родителю","quiet")}
             <strong>Шаг ${d.index+1} из ${d.total}</strong>${btn("pause",ic("pause")+"Пауза","quiet")}</header>
             <div class="dots" aria-hidden="true">${dots}</div>
             <img class="scene" alt="${esc(d.text)}" src="${d.image}">
-            <h1 aria-live="polite">${esc(d.text)}</h1>${errors}
+            ${d.clip?clipButton():""}<h1 aria-live="polite">${esc(d.text)}</h1>${errors}
             ${prefs.next&&d.after?`<p class="after">Дальше · ${esc(d.after)}</p>`:""}
             <div class="controls">${d.voiceMode==="off"?"":btn("voice",ic("sound")+"Слушать","listen")}
             ${btn("next",ic("check")+"Готово","primary next")}</div>
@@ -227,8 +318,12 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <div class="under">${d.index?btn("previous",ic("back")+"Назад","quiet"):""}${btn("help",ic("help")+"Нужна помощь","quiet")}</div></section>`
     }
     function finale(){
-        return `<section class="center narrow finale"><img src="app/static/win.svg" alt="Звезда">
-            <h1>Получилось!</h1><p>Все шаги пройдены.</p>
+        const reward=prefs.reward==="plain"?"":prefs.reward==="check"?
+            `<div class="award">${ic("check")}</div>`:'<img src="app/static/win.svg" alt="Звезда">'
+        return `<section class="center narrow finale">${reward}
+            <h1 role="status">Квест завершён!</h1>
+            ${prefs.reward==="plain"?"":`<div class="dots" aria-hidden="true">${segments(d.total)}</div>`}
+            <p>Все шаги выполнены.</p>
             <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${btn("home",ic("home")+(tab==="day"?"Мой день":"На главную"))}</div></section>`
     }
     let sent=false
@@ -275,6 +370,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const pageId=d.screen+(d.screen==="player"?d.index+d.paused:d.screen==="home"?tab:"")
     if(d.screen!=="player")root.played=null
     const samePlayer=pageId===root.last && d.screen==="player" && q(".scene")
+    if(d.screen==="preview" && d.saved && root.filter==="ready")root.filter="all"
     if(!samePlayer){
         root.innerHTML=({home,create,preview,loading,player,finale}[d.screen]||(()=>errors+back))()
         if(q(".grid"))updateGrid()
@@ -317,9 +413,13 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     }
     root.onchange = e=>{
         if(e.target.dataset.observation)return send("support",{choice:e.target.dataset.observation,support:e.target.value,tab})
+        if(d.screen==="preview" && e.target.matches("[name=format]")){
+            send("format",{title:q("#title").value,voice:q("#voice").value,
+                rows:rows.map(({id,text})=>({id,text})),symbols:e.target.value==="symbols"})
+        }
         if(d.screen==="preview" && e.target.matches("[name=color],#model")){
             send("brush",{title:q("#title").value,voice:q("#voice").value,
-                rows:rows.map(({id,text})=>({id,text})),color:q("[name=color]:checked").value,model:q("#model").checked})
+                rows:rows.map(({id,text})=>({id,text})),color:q("[name=color]:checked").value,model:q("#model")?.checked??d.modelTeeth})
         }
     }
     root.onkeydown=e=>{
@@ -332,12 +432,13 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const el=ev.target.closest("[data-action]")
         if(!el)return
         const a=el.dataset.action
+        if(a==="loop")return toggleLoop(el,el.getAttribute("aria-pressed")!=="true")
         if(a==="options")return q("dialog").showModal()
         if(a==="cancel")return el.closest("dialog").close()
         if(a==="inspect")return inspectStep(Number(el.closest("article").dataset.index))
         if(a==="prevPic"||a==="nextPic")return inspectStep(Number(q(".inspect").dataset.index)+(a==="nextPic"?1:-1))
         if(a==="settings"){
-            const prefs={voice:q("#voice").value,calm:q("#calm").checked,large:q("#large").checked,
+            const prefs={voice:q("#voice").value,reward:q("#reward").value,symbols:q("[name=format]:checked").value==="symbols",calm:q("#calm").checked,large:q("#large").checked,
                 next:q("#after").checked,color:q("[name=color]:checked").value,model:q("#model").checked}
             return send(a,{tab,prefs})
         }
@@ -368,6 +469,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             return say()
         }
         if(d.screen==="player" && a!=="voice"){
+            if(q(".movie[aria-pressed=true]"))toggleLoop(q(".movie"),false)
             root.audio?.pause()
             window.speechSynthesis?.cancel()
         }
@@ -394,7 +496,28 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         }
         Object.assign(payload,{voice:q("#voice").value,review:!!q("#review")?.checked,resume:!!el.dataset.resume,index:i,
             rows:rows.map(({id,text})=>({id,text}))})
-        if(a==="upload"){
+        if(a==="clip"){
+            const input=document.createElement("input")
+            input.type="file"
+            input.accept="image/gif,video/mp4,video/webm,video/quicktime"
+            input.onchange=async()=>{
+                const file=input.files[0]
+                if(!file)return
+                const status=q(".mediaStatus")
+                try{
+                    if(file.size>12000000)throw Error()
+                    status.textContent="Подготавливаем видео без звука…"
+                    root.inert=true
+                    const media=await sampleVideo(file)
+                    send("clip",{...payload,media})
+                }catch{
+                    root.inert=false
+                    status.textContent=""
+                    err("Выберите GIF или поддерживаемое браузером видео от 0,25 до 6 секунд и до 12 МБ.")
+                }
+            }
+            input.click()
+        }else if(a==="upload"){
             const input=document.createElement("input")
             input.type="file"
             input.accept="image/jpeg,image/png"

@@ -1,4 +1,5 @@
 """File library. Stage all pictures before replacing a quest, including reorders."""
+import hashlib
 import json
 import os
 import re
@@ -46,7 +47,7 @@ def _check(d):
         raise ValueError("Квест больше недоступен.")
 
 
-def save_task(task: str, steps: list[dict], images=None, directory=None) -> Path:
+def save_task(task: str, steps: list[dict], images=None, directory=None, clips=None) -> Path:
     with _lock:
         LIBRARY.mkdir(parents=True, exist_ok=True)
         d = directory or LIBRARY / slug(task)
@@ -61,7 +62,7 @@ def save_task(task: str, steps: list[dict], images=None, directory=None) -> Path
             if directory:
                 # Keep unrelated older files and any locally recorded stats.
                 for f in d.iterdir():
-                    if f.is_file() and not re.fullmatch(r"step_\d+\.jpg|steps\.json", f.name):
+                    if f.is_file() and not re.fullmatch(r"step_\d+\.(?:jpg|webp)|steps\.json", f.name):
                         shutil.copyfile(f, stage / f.name)
             if images is not None:
                 if len(steps) != len(images):
@@ -73,6 +74,14 @@ def save_task(task: str, steps: list[dict], images=None, directory=None) -> Path
                             shutil.copyfile(image, out)
                         else:
                             src.convert("RGB").save(out, quality=96, subsampling=0)
+            for i, step in enumerate(steps, 1):
+                if step.get("clip"):
+                    if not clips or not clips[i-1]:
+                        raise ValueError("Не удалось найти видео шага.")
+                    raw = clips[i-1].read_bytes()
+                    if hashlib.sha256(raw).hexdigest() != step["clip"]:
+                        raise ValueError("Ролик изменился. Проверьте его ещё раз.")
+                    (stage / f"step_{i}.webp").write_bytes(raw)
             payload = json.dumps({"task": task, "steps": steps}, ensure_ascii=False, indent=2)
             (stage / "steps.json").write_text(payload, encoding="utf8")
             if directory:

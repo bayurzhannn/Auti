@@ -9,7 +9,7 @@ from common import atomic_write, failure
 import library
 
 DEFAULTS = {"voice": "button", "next": False, "calm": True,
-            "color": "mint", "model": False, "large": False}
+            "color": "mint", "model": False, "large": False, "symbols": False, "reward": "star"}
 COLORS = {"mint": "turquoise", "blue": "royal blue", "pink": "bubblegum pink"}
 SUPPORT = {"alone", "hint", "together"}
 _lock = RLock()
@@ -25,6 +25,7 @@ def settings(data):
     result = {k: bool(data.get(k, v)) for k, v in DEFAULTS.items()}
     result["voice"] = data.get("voice") if data.get("voice") in ("off", "button", "auto") else "button"
     result["color"] = data.get("color") if data.get("color") in COLORS else "mint"
+    result["reward"] = data.get("reward") if data.get("reward") in ("star", "check", "plain") else "star"
     return result
 
 
