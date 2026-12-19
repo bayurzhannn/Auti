@@ -133,22 +133,65 @@ def check(url, directory):
         page.locator("nav [data-tab=progress]").click()
         page.locator("[data-observation]").first.select_option("hint")
         expect(page.locator("[data-observation] option[value=hint][selected]")).to_have_count(1)
+        page.locator("nav [data-tab=home]").click()
+        page.set_viewport_size({"width": 375, "height": 812})
+        click("ref_start")
+        with page.expect_file_chooser() as chooser:
+            click("ref_upload")
+        chooser.value.set_files(directory / "static/room.png")
+        page.locator("#swatchPhoto").wait_for()
+        assert not page.locator("#consent").count()
+        assert page.locator("main[lang]").evaluate("el=>el.scrollWidth<=el.offsetWidth")
+        page.locator("[data-layer=brush] input").fill("#138d75")
+        click("ref_generate")
+        expect(page.locator(".proofCard img")).to_have_count(5)
+        click("ref_commit")
+        expect(page.locator(".error")).to_contain_text("подтверждение")
+        page.locator("#confirmPhotos").check()
+        click("ref_commit")
+        page.locator(".editor").wait_for()
+        page.locator(".exportBox summary").click()
+        with page.expect_download() as file:
+            click("portable")
+        target = directory / "practice.html"
+        file.value.save_as(target)
+        page = browser.new_page(offline=True, viewport={"width": 375, "height": 812})
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.on("request", lambda r: errors.append(r.url[:100]) if r.url.startswith("http") else None)
+        page.goto(target.as_uri())
+        click("pause")
+        click("continue")
+        click("next")
+        click("help")
+        click("continue")
+        click("previous")
+        for i in range(5):
+            expect(page.locator(".player strong")).to_contain_text(f"Шаг {i+1} из 5")
+            assert page.locator(".scene").evaluate("i=>i.decode().then(()=>i.naturalWidth)") == 1024
+            click("next")
+        page.locator(".finale").wait_for()
+        click("again")
+        expect(page.locator(".player strong")).to_contain_text("Шаг 1")
         browser.close()
     assert not errors, errors
     assert len(list((directory / "calls").iterdir())) == sum(map(len, quests.values())) + 1
     paths = list((directory / "library").glob("*/steps.json"))
-    assert len(paths) == len(quests) + 1
+    assert len(paths) == len(quests) + 2
+    from_photo = 0
     personalized = 0
     for path in paths:
         saved = json.loads(path.read_text(encoding="utf8"))
+        if all(s.get("source") == "reference" and s.get("reviewed") for s in saved["steps"]):
+            from_photo += 1
+            continue
         if all(s.get("color") == "blue" for s in saved["steps"]):
             personalized += 1
             assert all(s["source"] == "local" for s in saved["steps"])
             continue
         assert all(s["source"] == "generate" for s in saved["steps"])
         assert len(set(s["seed"] for s in saved["steps"])) == (2 if saved["task"] == next(iter(quests)) else 1)
-    assert personalized == 1
-    print(f"Passed {len(quests)} generated quests and one personalized routine in Chrome")
+    assert personalized == from_photo == 1
+    print(f"Passed {len(quests)} generated quests plus personal, one-photo and offline flows in Chrome")
 
 
 def main(directory):
@@ -167,7 +210,7 @@ def main(directory):
     url = f"http://127.0.0.1:{port}"
     env = dict(os.environ, LIBRARY_DIR="library", LOG_DIR="logs", LLM_BACKEND="groq",
                GROQ_API_KEY="mock", HF_TOKEN="mock", POLLINATIONS_API_KEY="", TTS_ENABLED="false",
-               PYTHONPATH=str(directory))
+               REFERENCE_CLOUD_ENABLED="false", OPENAI_API_KEY="", PYTHONPATH=str(directory))
     server = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "fixture.py",
                                "--server.headless=true", "--server.address=127.0.0.1",
                                f"--server.port={port}", "--server.fileWatcherType=none"],
