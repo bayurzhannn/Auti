@@ -34,7 +34,7 @@ def saved_picture(path):
         key = legacy_cards().get(hashlib.file_digest(stream, "sha256").hexdigest())
     if key in load_index():
         photo = BASE / load_index()[key]["file"]
-        if photo.is_file():
+        if photo.is_file() and photo != path:
             return photo
     return path
 

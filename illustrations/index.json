@@ -6,7 +6,7 @@
       "взять",
       "зубная"
     ],
-    "image_prompt": "A small hand grasps an upright turquoise manual toothbrush by its handle over a white ceramic sink.",
+    "image_prompt": "First-person close-up. A hand holding a turquoise toothbrush by its handle above the white sink.",
     "file": "cards/brush.jpg"
   },
   "paste": {
@@ -16,7 +16,7 @@
       "нанести",
       "тюбик"
     ],
-    "image_prompt": "A plain white tube squeezes a pea-sized dab of paste onto the bristles of a turquoise toothbrush.",
+    "image_prompt": "First-person close-up. A white tube squeezing a small dab of paste onto a turquoise toothbrush.",
     "file": "cards/paste.jpg"
   },
   "teeth": {
@@ -27,7 +27,7 @@
       "щётка",
       "почистить"
     ],
-    "image_prompt": "The boy brushes his visible front teeth with a turquoise toothbrush, the bristles touching the enamel.",
+    "image_prompt": "First-person close-up. A turquoise toothbrush with white paste lifted toward the camera, bristles in focus.",
     "file": "cards/teeth.jpg"
   },
   "rinse": {
@@ -37,7 +37,7 @@
       "щётка",
       "вода"
     ],
-    "image_prompt": "A hand holds the bristles of the turquoise toothbrush directly under a stream of tap water.",
+    "image_prompt": "First-person close-up. A hand rinses the turquoise toothbrush head under the running silver tap.",
     "file": "cards/rinse.jpg"
   },
   "holder": {
@@ -47,7 +47,7 @@
       "щётка",
       "стакан"
     ],
-    "image_prompt": "The child lowers a turquoise toothbrush handle first into a yellow cup, leaving the bristles upright.",
+    "image_prompt": "First-person close-up. A hand places the turquoise toothbrush upright in the yellow holder.",
     "file": "cards/holder.jpg"
   },
   "tap": {
@@ -57,7 +57,7 @@
       "открыть",
       "вода"
     ],
-    "image_prompt": "The child lifts the tap lever to start the water.",
+    "image_prompt": "First-person close-up. A hand lifting the silver tap lever above a white sink, water starting to run.",
     "file": "cards/tap.jpg"
   },
   "wet": {
@@ -67,7 +67,7 @@
       "намочить",
       "вода"
     ],
-    "image_prompt": "The child wets both hands under running tap water.",
+    "image_prompt": "First-person close-up. Two hands cupped in clean running water.",
     "file": "cards/wet.jpg"
   },
   "soap": {
@@ -77,7 +77,7 @@
       "намылить",
       "ладони"
     ],
-    "image_prompt": "The child rubs a coral soap bar between both palms.",
+    "image_prompt": "First-person close-up. Hands rubbing a pink bar of soap with lather.",
     "file": "cards/soap.jpg"
   },
   "wash": {
@@ -88,7 +88,7 @@
       "смыть",
       "мыло"
     ],
-    "image_prompt": "The water carries bubbles off the child's hands.",
+    "image_prompt": "First-person close-up. Hands rinsing white soap bubbles off in running water.",
     "file": "cards/wash.jpg"
   },
   "off": {
@@ -98,7 +98,7 @@
       "выключить",
       "кран"
     ],
-    "image_prompt": "The hand lowers the faucet lever and the water stops.",
+    "image_prompt": "First-person close-up. A hand lowering the silver tap lever.",
     "file": "cards/off.jpg"
   },
   "dry": {
@@ -108,7 +108,7 @@
       "вытереть",
       "руки"
     ],
-    "image_prompt": "The child dries both hands with a yellow towel.",
+    "image_prompt": "First-person close-up. Two hands wrapped in a mustard yellow cotton towel.",
     "file": "cards/dry.jpg"
   },
   "bag": {
@@ -118,7 +118,7 @@
       "открыть",
       "молния"
     ],
-    "image_prompt": "The child pulls the orange zipper tab to open the teal school backpack on an oak table.",
+    "image_prompt": "First-person close-up. A hand unzipping the orange zipper on a teal backpack.",
     "file": "cards/bag.jpg"
   },
   "book": {
@@ -128,7 +128,7 @@
       "рюкзак",
       "положить"
     ],
-    "image_prompt": "The child puts a purple book into the teal backpack.",
+    "image_prompt": "First-person close-up. A hand sliding a purple book into the teal backpack.",
     "file": "cards/book.jpg"
   },
   "notes": {
@@ -138,7 +138,7 @@
       "рюкзак",
       "положить"
     ],
-    "image_prompt": "The child slides a red spiral notebook inside the open teal backpack.",
+    "image_prompt": "First-person close-up. A hand sliding a red notebook into the teal backpack.",
     "file": "cards/notes.jpg"
   },
   "case": {
@@ -148,7 +148,7 @@
       "рюкзак",
       "положить"
     ],
-    "image_prompt": "The child lowers a yellow zippered pencil case into the open teal school backpack.",
+    "image_prompt": "First-person close-up. A hand putting a mustard pencil case into the teal backpack.",
     "file": "cards/case.jpg"
   },
   "zip": {
@@ -158,7 +158,7 @@
       "закрыть",
       "молния"
     ],
-    "image_prompt": "The child pulls the backpack zipper closed.",
+    "image_prompt": "First-person close-up. A hand closing the orange zipper on the teal backpack.",
     "file": "cards/zip.jpg"
   },
   "coat": {
@@ -168,7 +168,7 @@
       "надеть",
       "рукав"
     ],
-    "image_prompt": "The child slides both arms into the yellow jacket.",
+    "image_prompt": "First-person close-up. Two hands holding a yellow winter jacket open ready to slip arms in.",
     "file": "cards/coat.jpg"
   },
   "coat_zip": {
@@ -178,7 +178,7 @@
       "застегнуть",
       "молния"
     ],
-    "image_prompt": "The child pulls the jacket zipper up.",
+    "image_prompt": "First-person close-up. Fingers pulling up the zipper of the yellow winter jacket.",
     "file": "cards/coat_zip.jpg"
   },
   "boots": {
@@ -188,7 +188,7 @@
       "надеть",
       "обувь"
     ],
-    "image_prompt": "The child steps into the blue boots.",
+    "image_prompt": "First-person close-up. Hands opening the straps on navy winter boots worn over thick socks.",
     "file": "cards/boots.jpg"
   },
   "cap": {
@@ -197,7 +197,7 @@
       "шапка",
       "надеть"
     ],
-    "image_prompt": "The child places a purple beanie on the head.",
+    "image_prompt": "First-person close-up. Two hands raising a purple knitted winter hat.",
     "file": "cards/cap.jpg"
   },
   "mittens": {
@@ -206,7 +206,7 @@
       "надеть",
       "варежка"
     ],
-    "image_prompt": "The child wears a pair of purple mittens.",
+    "image_prompt": "First-person close-up. Hands inside purple knitted mittens, mustard jacket sleeves.",
     "file": "cards/mittens.jpg"
   },
   "glass": {
@@ -216,7 +216,7 @@
       "стакан",
       "стол"
     ],
-    "image_prompt": "The child places an empty clear cup on the table.",
+    "image_prompt": "First-person close-up. A hand setting a clear tumbler down on a light oak table.",
     "file": "cards/glass.jpg"
   },
   "water": {
@@ -226,7 +226,7 @@
       "бутылка",
       "взять"
     ],
-    "image_prompt": "The child grips a clear plastic bottle of water with a blue cap.",
+    "image_prompt": "First-person close-up. A hand grasping a clear bottle of water with a blue cap.",
     "file": "cards/water.jpg"
   },
   "lid": {
@@ -236,7 +236,7 @@
       "открутить",
       "бутылка"
     ],
-    "image_prompt": "Fingers hold the unscrewed blue cap above the open neck of the clear bottle.",
+    "image_prompt": "First-person close-up. A hand lifting a loosened blue cap off the water bottle.",
     "file": "cards/lid.jpg"
   },
   "pour": {
@@ -246,7 +246,7 @@
       "вода",
       "стакан"
     ],
-    "image_prompt": "The tilted bottle pours water into the cup.",
+    "image_prompt": "First-person close-up. A stream of water filling a clear tumbler from a plastic bottle.",
     "file": "cards/pour.jpg"
   },
   "close": {
@@ -256,7 +256,7 @@
       "закрутить",
       "бутылка"
     ],
-    "image_prompt": "The child turns the cap tightly onto the bottle.",
+    "image_prompt": "First-person close-up. A hand turning the blue cap closed on a water bottle.",
     "file": "cards/close.jpg"
   },
   "door": {
@@ -266,7 +266,7 @@
       "туалет",
       "открыть"
     ],
-    "image_prompt": "The child opens the restroom door.",
+    "image_prompt": "First-person close-up. A hand opening a light oak door into a tidy mint tiled bathroom.",
     "file": "cards/door.jpg"
   },
   "wc": {
@@ -275,7 +275,7 @@
       "сесть",
       "унитаз"
     ],
-    "image_prompt": "Fully clothed practice with navy trousers on. The boy sits upright on a closed toilet lid like a chair, both hands on knees.",
+    "image_prompt": "First-person close-up. An empty clean white toilet with the seat down and lid raised, mint wall tiles.",
     "file": "cards/wc.jpg"
   },
   "wc_end": {
@@ -285,7 +285,7 @@
       "унитаз",
       "опустить"
     ],
-    "image_prompt": "A hand lowers the white toilet lid. Close-up showing only the lid and the hand.",
+    "image_prompt": "First-person close-up. A hand lowering the white toilet lid in a mint tiled bathroom.",
     "file": "cards/wc_end.jpg"
   },
   "flush": {
@@ -295,7 +295,7 @@
       "унитаз",
       "нажать"
     ],
-    "image_prompt": "Close-up of one finger pressing the silver flush button on a white toilet tank.",
+    "image_prompt": "First-person close-up. A finger pressing the small round silver flush button.",
     "file": "cards/flush.jpg"
   },
   "rise": {
@@ -304,7 +304,7 @@
       "встать",
       "унитаз"
     ],
-    "image_prompt": "The fully dressed boy stands upright next to a closed white toilet in a clean tiled bathroom.",
+    "image_prompt": "First-person close-up. Feet in white slippers standing on the floor next to a closed white toilet, navy pants.",
     "file": "cards/rise.jpg"
   },
   "clinic": {
@@ -314,7 +314,7 @@
       "поликлиника",
       "открыть"
     ],
-    "image_prompt": "The child opens the clinic door marked with a medical cross.",
+    "image_prompt": "First-person close-up. A hand on the silver lever opening a blue clinic door marked with a green cross.",
     "file": "cards/clinic.jpg"
   },
   "seat": {
@@ -323,7 +323,7 @@
       "стул",
       "сесть"
     ],
-    "image_prompt": "The boy sits on a light wooden chair, hands resting on his knees.",
+    "image_prompt": "First-person close-up. Knees in navy trousers and hands resting on knees while seated on a pale wooden chair.",
     "file": "cards/seat.jpg"
   },
   "stand": {
@@ -332,7 +332,7 @@
       "стул",
       "встать"
     ],
-    "image_prompt": "The boy stands upright in front of an empty wooden chair.",
+    "image_prompt": "First-person close-up. Feet in navy sneakers standing next to an empty wooden chair, navy trousers.",
     "file": "cards/stand.jpg"
   },
   "knock": {
@@ -342,7 +342,7 @@
       "дверь",
       "кабинет"
     ],
-    "image_prompt": "The child knocks on the closed office door.",
+    "image_prompt": "First-person close-up. Knuckles gently tapping on a blue clinic door with a green cross.",
     "file": "cards/knock.jpg"
   },
   "wave": {
@@ -352,7 +352,7 @@
       "помахать",
       "врач"
     ],
-    "image_prompt": "The child waves hello.",
+    "image_prompt": "First-person close-up. One open hand raised in greeting against an empty softly focused clinic hallway.",
     "file": "cards/wave.jpg"
   },
   "sheet": {
@@ -361,7 +361,7 @@
       "простыня",
       "расправить"
     ],
-    "image_prompt": "The child smooths the white sheet with both palms.",
+    "image_prompt": "First-person close-up. Hands smoothing out a white sheet on an oak bed.",
     "file": "cards/sheet.jpg"
   },
   "pillow": {
@@ -371,7 +371,7 @@
       "положить",
       "кровать"
     ],
-    "image_prompt": "The child puts a pillow at the head of the bed.",
+    "image_prompt": "First-person close-up. Hands placing one white pillow on the white sheet.",
     "file": "cards/pillow.jpg"
   },
   "align": {
@@ -381,7 +381,7 @@
       "подвинуть",
       "изголовье"
     ],
-    "image_prompt": "The child slides the pillow towards the headboard.",
+    "image_prompt": "First-person close-up. Hands pushing the white pillow to the wooden headboard.",
     "file": "cards/align.jpg"
   },
   "pull": {
@@ -391,7 +391,7 @@
       "натянуть",
       "кровать"
     ],
-    "image_prompt": "The child pulls the teal blanket up towards the pillow.",
+    "image_prompt": "First-person close-up. Hands drawing a teal quilt up toward the white pillow.",
     "file": "cards/pull.jpg"
   },
   "smooth": {
@@ -401,7 +401,7 @@
       "разгладить",
       "ладони"
     ],
-    "image_prompt": "Both palms smooth a turquoise quilt outwards on a bed.",
+    "image_prompt": "First-person close-up. Open hands smoothing a teal quilt on a neatly made bed.",
     "file": "cards/smooth.jpg"
   },
   "spoon": {
@@ -410,7 +410,7 @@
       "ложка",
       "взять"
     ],
-    "image_prompt": "The child holds a blue spoon.",
+    "image_prompt": "First-person close-up. A hand picking up a blue handled spoon next to a turquoise bowl.",
     "file": "cards/spoon.jpg"
   },
   "scoop": {
@@ -420,7 +420,7 @@
       "набрать",
       "ложка"
     ],
-    "image_prompt": "The blue spoon scoops porridge from the bowl.",
+    "image_prompt": "First-person close-up. A blue handled spoon scooping oatmeal in the turquoise bowl.",
     "file": "cards/scoop.jpg"
   },
   "eat": {
@@ -429,7 +429,7 @@
       "каша",
       "съесть"
     ],
-    "image_prompt": "The child eats porridge with the blue spoon.",
+    "image_prompt": "First-person close-up. A spoonful of oatmeal raised toward the camera above the turquoise bowl.",
     "file": "cards/eat.jpg"
   },
   "drink": {
@@ -439,7 +439,7 @@
       "выпить",
       "стакан"
     ],
-    "image_prompt": "The boy drinks from a clear tumbler of water at the kitchen table.",
+    "image_prompt": "First-person close-up. A hand lifting a clear tumbler of water toward the camera above a light oak table.",
     "file": "cards/drink.jpg"
   },
   "clear": {
@@ -449,7 +449,7 @@
       "поставить",
       "раковина"
     ],
-    "image_prompt": "The child places an empty turquoise bowl in a white kitchen sink.",
+    "image_prompt": "First-person close-up. Hands putting an empty turquoise bowl into a clean white kitchen sink.",
     "file": "cards/clear.jpg"
   },
   "pajamas": {
@@ -458,7 +458,7 @@
       "пижама",
       "надеть"
     ],
-    "image_prompt": "Fully dressed in long navy pajamas with tiny white stars, the boy pulls a cuff over his wrist.",
+    "image_prompt": "First-person close-up. Hands picking up folded navy pajamas on a bed with a teal quilt.",
     "file": "cards/pajamas.jpg"
   },
   "light": {
@@ -467,7 +467,7 @@
       "свет",
       "выключить"
     ],
-    "image_prompt": "The child presses the bottom of a light switch.",
+    "image_prompt": "First-person close-up. A finger pressing a white wall light switch.",
     "file": "cards/light.jpg"
   },
   "lie": {
@@ -476,7 +476,7 @@
       "лечь",
       "подушка"
     ],
-    "image_prompt": "The boy in navy star pajamas rests his head on a white pillow, eyes open.",
+    "image_prompt": "First-person close-up. A hand touching a white pillow on a bed, low viewpoint.",
     "file": "cards/lie.jpg"
   },
   "cover": {
@@ -485,7 +485,7 @@
       "укрыться",
       "одеяло"
     ],
-    "image_prompt": "The boy in navy star pajamas pulls a teal quilt up to his chest.",
+    "image_prompt": "First-person close-up. Hands pulling up a teal quilt, navy pajama sleeves.",
     "file": "cards/cover.jpg"
   },
   "eyes": {
@@ -494,7 +494,7 @@
       "глаза",
       "закрыть"
     ],
-    "image_prompt": "The boy rests his head on a white pillow with his eyes closed, tucked under a teal quilt.",
+    "image_prompt": "First-person close-up. A dark quiet bed with an unlit bedside lamp and blue moonlight.",
     "file": "cards/eyes.jpg"
   },
   "table_seat": {
@@ -504,7 +504,7 @@
       "сесть",
       "завтрак"
     ],
-    "image_prompt": "The boy sits on a wooden chair at a breakfast table with a turquoise bowl of oatmeal.",
+    "image_prompt": "First-person close-up. Hands pulling a wooden chair toward a light oak table set with a turquoise bowl of oatmeal.",
     "file": "cards/table_seat.jpg"
   }
 }
