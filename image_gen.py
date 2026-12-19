@@ -12,19 +12,19 @@ from pathlib import Path
 from PIL import Image, ImageStat
 
 import generator
+import privacy
+import visuals
 from common import BASE_DIR, atomic_write, failure, log
 from matcher import PLACEHOLDER, match_illustration
 from validation import scene, validate_step
 
 CACHE_DIR = BASE_DIR / "illustrations" / "generated"
 STYLE = (
-    "A single photorealistic lifestyle photograph for a child's visual routine. "
-    "One fully dressed seven-year-old Central Asian boy with warm tan skin, short slightly wavy black hair, "
-    "dark eyes, plain teal T-shirt and navy trousers unless the scene specifies other clothing. "
-    "Soft window daylight, quiet neutral surroundings, lifelike textures, true colors. "
-    "One clear action, focus tightly on the point of contact between hands and object. "
-    "Show only the hands when appropriate. Keep the object fully visible. "
-    "Natural anatomy, no other people, no writing or logos, no graphics, no collage. "
+    "Single photorealistic first-person view looking down at one everyday action. "
+    "Strictly faceless, frame only the object and hands, or feet for footwear. "
+    "Keep all heads, faces, people, portraits, reflections and mirrors outside the frame. "
+    "Only objects for personal hygiene. Plain neutral real home, soft daylight. "
+    "Natural hand anatomy, clear point of contact, no text or logos, no collage. "
 )
 
 
@@ -84,6 +84,7 @@ def local(step, seed, warning=""):
     if path == PLACEHOLDER:
         return Picture(path, "placeholder", seed,
                        warning="Подходящей картинки нет. Измените шаг или загрузите свою.")
+    path = visuals.local_file(path, step)
     return Picture(path, "local", seed, step.get("image_prompt", ""), warning)
 
 
@@ -98,11 +99,12 @@ def generate_step_image(step, seed, *, offline=False):
     except (ValueError, RuntimeError) as exc:
         failure("scene", exc)
         return local(step, seed, "Не удалось описать сцену. Выбрана местная картинка.")
-    prompt = STYLE + description
+    prompt = STYLE + visuals.context(step) + description
     path = _cache_path(prompt, seed)
     if path.is_file():
         try:
             checked(path.read_bytes())
+            privacy.inspect_file(path)
             return Picture(path, "cache", seed, description)
         except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
             failure("cache", exc)
@@ -123,6 +125,7 @@ def generate_step_image(step, seed, *, offline=False):
             actual = seed + attempt
             try:
                 result = checked(generate(prompt, actual, min(8, remaining)))
+                privacy.inspect_image(result)
                 buf = BytesIO()
                 result.save(buf, format="JPEG", quality=95, subsampling=0)
                 target = _cache_path(prompt, actual)
@@ -130,6 +133,8 @@ def generate_step_image(step, seed, *, offline=False):
                 return Picture(target, generate.__name__, actual, description)
             except Exception as exc:
                 code = failure(generate.__name__, exc)
+                if isinstance(exc, privacy.UnsafeFrame):
+                    warning = "Кадр не прошёл проверку на лица. Проверьте местную замену."
                 if code in (400, 401, 402, 403, 404, 429):
                     warning = ("Проверьте доступ к модели и ключ." if code != 429 else "Исчерпан лимит картинок.")
                     break
