@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import cv2
@@ -34,6 +34,39 @@ class Room:
     lever: tuple | None = None
     drain: tuple | None = None
     rim: tuple | None = None
+
+
+# Bounds are in the square crop, shared with the parent editor.
+LIMITS = {"faucet": (205, 180, 819, 660), "lever": (60, 40, 964, 630),
+          "drain": (100, 300, 924, 998), "rim": (45, 65, 979, 910)}
+
+
+def adjust_points(room, edits):
+    """Apply only explicitly edited landmarks to a copy of the camera view."""
+    changes = {}
+    for name, (x0, y0, x1, y1) in LIMITS.items():
+        if name not in edits:
+            continue
+        point = edits[name]
+        if point is not None:
+            if (not isinstance(point, list) or len(point) != 2 or any(type(v) is not int for v in point)
+                    or not (x0 <= point[0] <= x1 and y0 <= point[1] <= y1)):
+                raise ValueError("Метка слишком близко к краю. Оставьте место для рук.")
+            point = tuple(point)
+        changes[name] = point
+    spout = changes.get("faucet", room.faucet)
+    if spout != room.faucet:
+        # Old estimates belong to the previous position of the mixer.
+        changes.setdefault("lever", None)
+        changes.setdefault("drain", None)
+    result = replace(room, **changes)
+    if (result.lever or result.drain) and not spout:
+        raise ValueError("Сначала отметьте носик крана.")
+    if result.lever and (result.lever[1] >= spout[1] or abs(result.lever[0]-spout[0]) > 340):
+        raise ValueError("Отметьте ручку над носиком крана.")
+    if result.drain and (result.drain[1] < spout[1]+90 or abs(result.drain[0]-spout[0]) > 250):
+        raise ValueError("Отметьте слив в раковине ниже носика крана.")
+    return result
 
 
 def verified(key):

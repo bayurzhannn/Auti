@@ -411,6 +411,28 @@ def test_editor_uses_same_clean_photo_without_reencoding(monkeypatch):
     assert not library.LIBRARY.exists()
 
 
+def test_one_set_of_markers_and_optional_teaching_model(scene):
+    steps = [TEETH[2], TEETH[3], TEETH[4]]
+    draft = Draft(False, scene)
+    assert set(draft.describe(steps)["points"]) == {"faucet", "drain", "rim"}
+    assert "lever" in draft.describe(demo.steps("Помыть руки"))["points"]
+    event = dict(mode="colors", colors=scene.colors, faucet=[448, 382], drain=[472, 784],
+                 rim=[652, 455], teachingModel=True)
+    with ThreadPoolExecutor(2) as pool:
+        for invalid in (dict(lever=[460, 472]), dict(drain=[472, 387]), dict(rim=[100, True]),
+                        dict(rim=[100, 1100]), dict(faucet=None)):
+            with pytest.raises(ValueError):
+                draft.begin(steps, event | invalid, pool)
+            assert not draft.jobs and draft.scene is scene
+        draft.begin(steps, event, pool)
+        finish(draft, pool)
+    assert draft.scene.material.room.rim == (652, 455)
+    assert draft.scene.material.room.drain == (472, 784)
+    assert draft.describe(steps)["teachingModel"] and not steps[0].get("model")
+    assert draft.frames[0] == ref.render(draft.scene, dict(steps[0], model=True), "colors", scene.colors)
+    assert not draft.errors and not library.LIBRARY.exists()
+
+
 def test_same_colours_different_room_details(scene):
     # Mirror only the background for this test. Median wall colour remains
     # identical and cannot explain any change of the landmarks in the result.

@@ -236,6 +236,10 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 .compareScenes figcaption{font-size:14px;font-weight:700;margin-top:7px}
 .faucetEdit{margin:12px 0;background:#f1f6f2;border-radius:14px;padding:10px 15px}
 .faucetEdit summary{color:var(--brand);font-weight:750;padding:9px 0;cursor:pointer}
+.faucetEdit label,.faucetEdit small{display:block;margin-top:9px}
+.faucetEdit select{width:100%;margin-top:6px}
+.faucetEdit small{font-size:15px;line-height:1.4}
+.chooseRef .toggle:has(#teachingModel){margin:18px 0}
 .faucetEdit .pointView{position:relative;max-width:410px;margin:12px auto}
 .pointView img{display:block;cursor:crosshair;width:100%;border-radius:12px}
 #tapMarker{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:3px solid white;box-shadow:0 0 0 3px #095750;width:22px;height:22px;pointer-events:none}

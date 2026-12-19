@@ -29,6 +29,7 @@ class Draft:
     phase: str = "setup"
     consent: bool = False
     local_only: bool = False
+    teaching_model: bool | None = None
 
     def cancel(self):
         self.consent = False
@@ -88,20 +89,18 @@ class Draft:
             validate_step(s["text"])
         if not retry:
             colors = reference.palette(event.get("colors"))
-            if mode != "cloud" and "faucet" in event:
-                point = event["faucet"]
-                if point is not None:
-                    if (not isinstance(point, list) or len(point) != 2
-                            or any(type(v) is not int for v in point)
-                            or not (205 <= point[0] <= 819 and 180 <= point[1] <= 660)):
-                        raise ValueError("Кран слишком близко к краю. Снимите его по центру, оставив место для рук.")
-                    point = tuple(point)
+            if mode != "cloud" and any(k in event for k in room_photo.LIMITS):
                 material = self.scene.material
-                room = replace(material.room, faucet=point)
+                room = room_photo.adjust_points(material.room, event)
                 self.scene = replace(self.scene, material=replace(material, room=room))
+            if type(event.get("teachingModel")) is bool:
+                self.teaching_model = event["teachingModel"]
             self.colors = colors
             self.mode = mode
             self.frames.clear()
+        if self.teaching_model is not None:
+            eligible = {i: dict(s, model=self.teaching_model) if reference.card(s) == "teeth" else s
+                        for i, s in eligible.items()}
         self.errors.clear()
         self.until = time.monotonic() + (180 if mode == "cloud" else 45)
         self.consent = mode == "cloud" and event.get("consent") is True
@@ -207,8 +206,17 @@ class Draft:
         eligible = self.targets(steps)
         modes = self.modes(eligible)
         room = self.scene.material.room if self.scene and self.scene.material else None
-        basin = any(reference.card(s) in (room_photo.BASIN | {"rinse"}) for s in eligible.values())
-        show_crop = room and basin and self.phase == "setup" and any(m in modes for m in ("colors", "quick"))
+        kinds = {reference.card(s): s for s in eligible.values()}
+        controls = []
+        if kinds.keys() & {"wet", "wash", "off", "tap", "rinse"}:
+            controls.append("faucet")
+            if kinds.keys() & {"off", "tap"}:
+                controls.append("lever")
+            controls.append("drain")
+        if "holder" in kinds:
+            controls.append("rim")
+        show_crop = room and controls and self.phase == "setup" and any(m in modes for m in ("colors", "quick"))
+        model = self.teaching_model if self.teaching_model is not None else bool(kinds.get("teeth", {}).get("model"))
         return dict(phase=self.phase, fromHome=self.from_home, presets=list(demo.QUESTS),
                     targetCount=len(eligible), kept=len(steps)-len(eligible), modes=modes, mode=self.mode,
                     colors=self.colors, found=self.scene.found if self.scene else [],
@@ -216,6 +224,9 @@ class Draft:
                     photo=reference.photo_uri(self.scene.photo) if self.scene and self.phase in ("setup", "review") else "",
                     crop=reference.photo_uri(reference.jpeg(room.view)) if show_crop else "",
                     faucet=room.faucet if show_crop else None,
+                    points={k: getattr(room, k) for k in controls} if show_crop else {},
+                    limits={k: room_photo.LIMITS[k] for k in controls} if show_crop else {},
+                    teachingModel=model if "teeth" in kinds else None,
                     finished=len(self.frames)+len(self.errors), failed=len(self.errors),
                     series=[dict(text=steps[i]["text"], number=i+1, error=self.errors.get(i, ""),
                                  image=reference.photo_uri(self.frames[i]) if i in self.frames else "")

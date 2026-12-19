@@ -226,7 +226,39 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <p>Будет отправлен снимок без метаданных и текст каждого создаваемого шага. ${count===1?"Один платный запрос.":`До ${count} платных запросов.`} Остановка не отменит уже отправленные запросы.</p>
             ${toggle("consent","На фото нет людей, документов и личных данных. Разрешаю отправку в OpenAI для этой серии.",false)}</div>`
     }
-    let faucet=d.faucet, faucetChanged=false
+    const pointInfo={
+        faucet:["Носик крана","Укажите, откуда течёт вода."],
+        lever:["Ручка крана","Отметьте место, где пальцы касаются ручки."],
+        drain:["Слив","Укажите слив на дне раковины."],
+        rim:["Стакан","Нажмите в центр верхнего края стакана."]
+    }
+    const points={...d.points}, edits={}
+    function showPoint(message){
+        const key=q("#pointTarget").value, point=points[key], marker=q("#tapMarker")
+        marker.hidden=!point
+        if(point){
+            marker.style.left=point[0]*100/1024+"%"
+            marker.style.top=point[1]*100/1024+"%"
+        }
+        q("#tapStatus").textContent=message||pointInfo[key][1]
+    }
+    function setPoint(point){
+        const key=q("#pointTarget").value
+        if(point){
+            const [x,y]=point, [x0,y0,x1,y1]=d.limits[key]
+            if(x<x0||x>x1||y<y0||y>y1)return showPoint("Слишком близко к краю. Оставьте место для рук.")
+            if(["lever","drain"].includes(key)&&!points.faucet)return showPoint("Сначала отметьте носик крана.")
+            if(key==="lever"&&(y>=points.faucet[1]||Math.abs(x-points.faucet[0])>340))
+                return showPoint("Укажите ручку над носиком крана.")
+            if(key==="drain"&&(y<points.faucet[1]+90||Math.abs(x-points.faucet[0])>250))
+                return showPoint("Укажите слив в чаше ниже крана.")
+        }
+        points[key]=edits[key]=point
+        if(key==="faucet"){
+            for(const other of ["lever","drain"])if(other in points)points[other]=edits[other]=null
+        }
+        showPoint(point?"Готово. Можно уточнить другую метку или подготовить серию.":"Метка снята.")
+    }
     function reference(){
         const busy=["analysis","render","unpack","generate"].includes(d.phase)
         const header=`<header class="back">${btn("ref_exit",ic("back")+"Назад","quiet")}${logo}<span class="parent">Родителю</span></header>`
@@ -277,6 +309,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 <h3>Цвета серии</h3><p>${d.detected?"Проверьте предложенные цвета.":"Цвет щётки нужно проверить."} Выберите предмет и нажмите на него на фото или измените цвет в кружке.</p>
                 <div class="sampleRow">${Object.entries(layers).map(([key,label])=>`<div data-layer="${key}" class="${key==="brush"?"picked":""}">
                     <input type="color" aria-label="Цвет, ${label}" value="${esc(d.colors[key])}">${btn("layer",label,"link",`aria-pressed="${key==="brush"}"`)}</div>`).join("")}</div></div>`:""}
+            ${d.teachingModel!=null?toggle("teachingModel","Показать чистку на учебном макете зубов",d.teachingModel):""}
             ${connected?`<div id="remote" ${selected!=="cloud"?"hidden":""}>${consent(1)}</div>`:""}
             ${btn("ref_generate","Подготовить серию"+ic("go"),"primary fill")}
             <small>Сохранение только после вашей проверки.</small>`}
@@ -284,11 +317,12 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${d.modes.length?`<div class="refPhoto">
             ${d.photo?`<div class="sampleArea"><img src="${d.photo}" id="swatchPhoto" alt="Снимок для серии"></div>
                 ${d.crop?`<details class="faucetEdit" ${selected==="cloud"?"hidden":""}>
-                    <summary>Уточнить положение крана</summary>
-                    <p>Нажмите на место, откуда течёт вода. Эта точка будет общей для всех шагов у раковины.</p>
-                    <div class="pointView"><img src="${d.crop}" alt="Выберите носик крана" id="tapPhoto">
-                        <span aria-hidden="true" id="tapMarker" ${faucet?`style="left:${faucet[0]*100/1024}%;top:${faucet[1]*100/1024}%"`:"hidden"}></span></div>
-                    <small role="status" id="tapStatus">${faucet?"Проверьте положение метки.":"Кран пока не отмечен."}</small>
+                    <summary>Уточнить положение предметов</summary>
+                    <label>Метка для всей серии<select id="pointTarget">${choices(Object.fromEntries(
+                        Object.keys(points).map(k=>[k,pointInfo[k][0]])),Object.keys(points)[0])}</select></label>
+                    <small role="status" id="tapStatus">${pointInfo[Object.keys(points)[0]][1]}</small>
+                    <div class="pointView"><img src="${d.crop}" alt="Уточните место действия на снимке" id="tapPhoto">
+                        <span aria-hidden="true" id="tapMarker" hidden></span></div>
                     ${btn("clearFaucet","Убрать метку","link")}</details>`:""}
                 <div class="line"><small>Исходный снимок</small>${btn("ref_upload","Заменить","link")}</div>`
                 :btn("ref_upload",`${ic("photo")}<b>Выбрать фотографию</b><small>JPEG до 24 МБ · PNG до 12 МБ</small>`,"drop")}
@@ -591,6 +625,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     if(d.screen==="preview" && d.saved && root.filter==="ready")root.filter="all"
     if(!samePlayer){
         root.innerHTML=({home,reference,create,preview,loading,player,finale}[d.screen]||(()=>errors+back))()
+        if(q("#pointTarget"))showPoint()
         if(q(".grid"))updateGrid()
         if(d.screen==="preview")actions()
         if(d.portable){
@@ -644,6 +679,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             return
         }
         if(e.target.id==="preset")return send("ref_select",{preset:e.target.value})
+        if(e.target.id==="pointTarget")return showPoint()
         if(e.target.name==="method"){
             if(q("#remote"))q("#remote").hidden=e.target.value!=="cloud"
             if(q(".faucetEdit"))q(".faucetEdit").hidden=e.target.value==="cloud"
@@ -672,18 +708,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             const box=ev.target.getBoundingClientRect()
             const x=Math.round((ev.clientX-box.left)*1024/box.width)
             const y=Math.round((ev.clientY-box.top)*1024/box.height)
-            if(x<205||x>819||y<180||y>660){
-                q("#tapStatus").textContent="Слишком близко к краю. Нужен кран ближе к центру и место для рук внизу."
-                return
-            }
-            faucet=[x,y]
-            faucetChanged=true
-            const marker=q("#tapMarker")
-            marker.hidden=false
-            marker.style.left=x*100/1024+"%"
-            marker.style.top=y*100/1024+"%"
-            q("#tapStatus").textContent="Метка выбрана. Нажмите «Подготовить серию»."
-            return
+            return setPoint([x,y])
         }
         if(ev.target.id==="swatchPhoto")return pixel(ev)
         const el=ev.target.closest("[data-action]")
@@ -703,13 +728,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(a==="ref_upload")return pickPhoto()
         if(a==="ref_example")return send(a,{preset:el.dataset.preset})
         if(a==="ref_camera")return pickPhoto(true)
-        if(a==="clearFaucet"){
-            faucet=null
-            faucetChanged=true
-            q("#tapMarker").hidden=true
-            q("#tapStatus").textContent="Покажем кран из готовой серии."
-            return
-        }
+        if(a==="clearFaucet")return setPoint(null)
         if(a==="layer"){
             for(const p of root.querySelectorAll("[data-layer]")){
                 const selected=p.contains(el)
@@ -723,7 +742,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             const consent=!!q("#consent")?.checked
             if(mode==="cloud"&&!consent)return err("Для отправки фото подтвердите отдельное согласие.")
             const colors=Object.fromEntries(Object.keys(layers).map(key=>[key,q('[data-layer="'+key+'"] input')?.value||d.colors[key]]))
-            return send(a,{colors,consent,mode,...(faucetChanged&&mode!=="cloud"?{faucet}:{})})
+            return send(a,{colors,consent,mode,teachingModel:q("#teachingModel")?.checked,...(mode!=="cloud"?edits:{})})
         }
         if(a==="ref_commit"||a==="ref_play"){
             if(!q("#confirmPhotos").checked)return err("Проверьте серию и отметьте подтверждение перед сохранением.")
