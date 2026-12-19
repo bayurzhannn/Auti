@@ -6,6 +6,33 @@
 
 Для `static/room.png` использован отдельный снимок ImageGen. В кадре синяя щётка с белой щетиной в жёлтом керамическом стакане, сложенные полотенца и мыло на фоне светлой плитки. Мягкий боковой дневной свет. Людей, лиц, зеркал, текста и логотипов нет. Изображение служит также обезличенным примером для тестов.
 
+## Действия в одной обстановке
+
+В `illustrations/series` хранятся исходные листы ImageGen. Для `hands.png` образцом служил `sink.png`, для `teeth.png` использовалась обложка `static/room.png`. В каждом листе по шесть квадратных фотографий, для щётки используются первые пять. Рамки отсекаются при разборе. Увеличение из 512 до 1024 пикселей при показе не добавляет деталей исходника. Текущий запрос для пользовательской серии формируется функцией `prompt` в `series.py`.
+
+### Пример с раковиной
+
+Make one high-resolution PHOTOGRAPHIC contact sheet, aspect 3:2 landscape, six square photos of the SPECIFIC WASHBASIN IN THE UPLOADED PHOTO, handwashing tutorial. PRECISION GRID: EXACTLY THREE COLUMNS by TWO ROWS, full bleed without gutters or lines, each square shows one step. Take the photo that was provided as the LOCKED background for ALL SIX photos: same camera angle, same light coming from left, same blue vertical subway tiles, same white ceramic sink, exact same brushed metal mixer tap and lever, the same oval white soap dish with peach soap on left, and teal folded towel on right. Keep the background unchanged except for the moving soap or towel. Add real, clearly visible, anatomically normal hands near the center of every photograph showing one action, no face, no heads, no bodies, no mirrors. Small slender warm beige hands, short clean unpainted fingernails throughout, no rings or accessories, viewed in first person, showing two hands or just one hand from its owner's point of view. Make the hand action instantly legible. Each of the SIX PANELS is a different moment:
+1 TOP LEFT. One RIGHT hand, coming from the right edge reaches under the flat lever and LIFTS the faucet lever from below with the fingers curled slightly UPWARDS around the lip, starting the water. Water has just begun flowing from its spout.
+2 TOP CENTER. Two OPEN bare hands, palms UP, directly UNDER the running stream of water, getting wet. No bubbles.
+3 TOP RIGHT. One palm rubs the same peach soap bar against the other palm with a lot of white FOAM on the hands, close in foreground slightly to right of running water. Soap dish behind them EMPTY.
+4 BOTTOM LEFT. Hands with some WHITE BUBBLES are RINSING under the visible stream of water, washing away suds. Soap is back in dish at left.
+5 BOTTOM CENTER. Water OFF completely. A single right wet hand reaches from right and presses DOWN from ABOVE on the top of the faucet lever with a flat palm and straight fingers pointing to left. No water stream, very different gesture from step 1.
+6 BOTTOM RIGHT. Close up of tightly textured petrol-blue towel being held in both hands, drying them with the towel over basin in foreground; no water and NO other towel on counter.
+ABSOLUTELY NO letters, arrows, text, numbers, graphics, symbols, borders or white gaps anywhere. Just 6 panels of continuous photorealistic imagery. Real photography with carefully formed, normal fingers.
+
+### Пример со щёткой
+
+Create ONE photorealistic storyboard contact sheet for a teeth brushing action sequence in THIS EXACT home bathroom using the image provided as reference. LANDSCAPE 3:2, made of exactly SIX equally sized perfect SQUARE photographs. Three columns, two rows. Full bleed panels touching at EXACTLY the 1/3 width, 2/3 width and 1/2 height lines. NO margins, no gutters, no labels or numbers, NO text, no arrows.
+The photographic environment is the reference throughout. The identical smooth royal BLUE long single-colour toothbrush with white bristles in ALL SIX squares, one golden ochre glazed ceramic cup, same seafoam glazed tile pattern, cream and sage folded towels, apricot soap on the right, soft sunlight and shadows from left. Show only ONE toothbrush per panel, if brush is in hand the cup must be empty. Keep the same cup and counter across photos. Photorealistic, crisp, warm first person perspective. Normal small natural hands with anatomically correct skin and fingers, no jewelry. Each photo is composed tightly around ONE clear physical action with a recognizable background. Never show people, faces, heads, mouths, chins, eyes, people in reflections, hair. Only hands and objects.
+TOP LEFT: first-person hand from bottom right already firmly holding the single royal blue toothbrush upright toward viewer and lifting it out of the empty yellow cup. White bristles pointing up.
+TOP MIDDLE: macro shot of a white toothpaste tube putting one small white dab directly onto the upward-facing white bristles of this same blue toothbrush held horizontally by other hand, empty yellow cup in the background.
+TOP RIGHT: An educational demonstration. ONE hand holds the same royal blue brush with its bristles actually brushing against the front teeth of a SMALL obvious plastic dental teaching model with white teeth and pastel pink plastic base, on the same counter. The model is just a toy-like classroom object, no human mouth. No disembodied human parts or faces.
+BOTTOM LEFT: One hand rinses the bristled head of the same blue brush in running water under a silver faucet just to the left of the yellow cup at the white sink against the same tiles.
+BOTTOM CENTER: One hand from the right is lowering the single clean brush handle DOWN INTO the yellow cup, the handle is already half way inside that cup, white bristles face UP.
+BOTTOM RIGHT: No hands, single blue brush resting in yellow cup like the original photo.
+Keep poses and fine details true to life. NO writing of any kind, only six photos.
+
 ## mint
 
 `brush paste teeth_model rinse holder`

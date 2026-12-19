@@ -18,6 +18,7 @@ import library
 import offline
 import privacy
 import reference as ref
+import series
 import visuals
 from common import BASE_DIR
 from photo_draft import Draft
@@ -43,7 +44,7 @@ def scene():
 
 def finish(draft, pool):
     deadline = time.monotonic() + 20
-    while draft.phase in ("analysis", "render"):
+    while draft.phase in ("analysis", "render", "unpack", "generate"):
         assert time.monotonic() < deadline
         draft.poll(pool)
         time.sleep(.005)
@@ -58,6 +59,12 @@ def test_detect_and_sample(scene, monkeypatch):
     manual = ref.analyse(base64.b64encode(HOME).decode())
     assert not manual.detected_brush and not manual.found
     assert ref.palette(manual.colors)
+
+
+def test_only_deliberate_corrections_override_reference(scene):
+    assert "#" not in ref.dental_appearance(scene, scene.colors)
+    changed = ref.dental_appearance(scene, dict(scene.colors, brush="#884435"))
+    assert "#884435" in changed and changed.count("#") == 1
 
 
 def test_photo_exif_stripped_and_orientation_respected():
@@ -87,16 +94,67 @@ def test_photo_and_results_undergo_face_check(monkeypatch, scene):
         ref.palette(dict(COLORS, cup="#ff0000;"))
 
 
-def test_modes_and_original_scene(scene):
-    assert ref.options(TEETH) == ["colors", "home"]
-    assert ref.options([{"text": "Сделай другую задачу"}]) == []
+def test_no_symbols_in_photo_flow(scene, monkeypatch):
+    assert ref.options(TEETH) == ["sheet", "colors"]
     for title in demo.QUESTS:
-        assert "home" in ref.options(demo.steps(title))
-    steps = demo.steps("Помыть руки")
-    assert ref.options(steps) == ["home"]
-    a, b = (np.asarray(Image.open(io.BytesIO(ref.render(scene, step, "home", COLORS)))) for step in steps[:2])
-    assert np.array_equal(a[:565], b[:565])
-    assert np.count_nonzero(a[600:] != b[600:]) > 5000
+        steps = demo.steps(title)
+        assert "sheet" in ref.options(steps) and "home" not in ref.options(steps)
+        instructions = series.prompt(steps)
+        assert all(s["text"] in instructions for s in steps)
+    with pytest.raises(ValueError):
+        ref.render(scene, TEETH[0], "home", COLORS)
+    cloud(monkeypatch)
+    assert ref.options(TEETH)[0] == "cloud"
+
+
+@pytest.mark.parametrize("title", series.EXAMPLES)
+def test_photo_examples_and_import(title, scene):
+    steps = demo.steps(title)
+    draft = Draft(True)
+    with ThreadPoolExecutor(2) as pool:
+        draft.set_sheet(steps, pool, example=title)
+        finish(draft, pool)
+        assert draft.mode == "example" and draft.scene.photo
+        assert draft.phase == "review" and not library.LIBRARY.exists()
+        assert len(set(draft.frames.values())) == len(steps)
+        source, sheet = series.EXAMPLES[title]
+        assert draft.scene.photo == ref.read_photo(base64.b64encode(source.read_bytes()).decode())
+        other = Draft(False, scene)
+        other.set_sheet(steps, pool, encoded=base64.b64encode(sheet.read_bytes()).decode())
+        finish(other, pool)
+        assert other.mode == "sheet" and other.frames == draft.frames
+        with pytest.raises(ValueError):
+            other.commit(title, steps, {}, {}, False)
+        result = other.commit(title, steps, {}, {}, True)
+        assert all((result / f"step_{i+1}.jpg").read_bytes() == other.frames[i] for i in range(len(steps)))
+        for data in other.frames.values():
+            assert Image.open(io.BytesIO(data)).size == (1024, 1024)
+            assert hashlib.sha256(data).hexdigest() not in privacy.approved()
+
+
+def test_reject_wrong_aspect_ratio_or_corrupt_sheet(scene):
+    draft = Draft(False, scene)
+    with ThreadPoolExecutor(2) as pool:
+        for content in (b"not an image", (series.ROOT / "sink.png").read_bytes()):
+            draft.set_sheet(TEETH, pool, encoded=base64.b64encode(content).decode())
+            with pytest.raises(ValueError):
+                finish(draft, pool)
+            assert draft.phase == "setup" and not draft.frames and draft.scene is scene
+    assert not library.LIBRARY.exists()
+
+
+def test_one_unsafe_cell_blocks_whole_sheet(monkeypatch, scene):
+    calls = []
+    def detect(im):
+        calls.append(im.size)
+        return len(calls) == 4
+    monkeypatch.setattr(privacy, "detect", detect)
+    draft = Draft(False, scene)
+    with ThreadPoolExecutor(2) as pool:
+        draft.set_sheet(TEETH, pool, encoded=base64.b64encode((series.ROOT / "teeth.png").read_bytes()).decode())
+        with pytest.raises(privacy.UnsafeFrame):
+            finish(draft, pool)
+    assert draft.phase == "setup" and not draft.frames and not library.LIBRARY.exists()
 
 
 def test_all_steps_same_color_and_commit_only_after_review(scene):
@@ -147,11 +205,18 @@ def test_consent_and_partial_retry(monkeypatch, scene):
     event = dict(mode="cloud", colors=COLORS, consent=True)
     requests = []
     failed = TEETH[1]["text"]
+    checked = []
+    def flag_second_cell(im):
+        checked.append(im.size)
+        return len(checked) == 3
+    monkeypatch.setattr(privacy, "detect", flag_second_cell)
 
     def edit(payload):
         requests.append(payload)
-        if failed in payload["prompt"] and sum(failed in r["prompt"] for r in requests) == 1:
-            raise TimeoutError()
+        if len(requests) == 1:
+            assert payload["size"] == "2304x1536"
+            assert all(step["text"] in payload["prompt"] for step in TEETH)
+            return (series.ROOT / "teeth.png").read_bytes()
         return visuals.dental_file("rinse", "blue", False).read_bytes()
 
     monkeypatch.setattr(ref, "edit_api", edit)
@@ -166,7 +231,7 @@ def test_consent_and_partial_retry(monkeypatch, scene):
         assert not requests
         draft.begin(TEETH, event, pool)
         finish(draft, pool)
-        assert len(requests) == 5 and list(draft.errors) == [1] and not draft.consent
+        assert len(requests) == 1 and list(draft.errors) == [1] and not draft.consent
         with pytest.raises(ValueError):
             draft.commit("Новая копия", TEETH, {}, {}, True)
         assert not library.LIBRARY.exists()
@@ -174,7 +239,7 @@ def test_consent_and_partial_retry(monkeypatch, scene):
             draft.begin(TEETH, {}, pool, retry=True)
         draft.begin(TEETH, event, pool, retry=True)
         finish(draft, pool)
-        assert len(requests) == 6 and failed in requests[-1]["prompt"]
+        assert len(requests) == 2 and failed in requests[-1]["prompt"]
         assert len(draft.frames) == 5 and not draft.errors
         for request in requests:
             assert request["images"] == [{"image_url": ref.photo_uri(scene.photo)}]
@@ -194,8 +259,10 @@ def test_rate_limit_stops_pending(monkeypatch, scene):
     draft = Draft(True, scene)
     with ThreadPoolExecutor(2) as pool:
         draft.begin(TEETH, dict(mode="cloud", colors=COLORS, consent=True), pool)
-        finish(draft, pool)
-    assert len(calls) == 2 and len(draft.errors) == 5 and not draft.pending
+        with pytest.raises(ValueError, match="лимит"):
+            finish(draft, pool)
+    assert len(calls) == 1 and not draft.frames and not draft.pending
+    assert not draft.consent and draft.phase == "setup"
 
 
 def test_deadline_and_cancel(scene):
@@ -218,3 +285,18 @@ def test_standalone_excludes_settings_and_escapes_markup():
     assert "secret-token" not in file and text not in file
     data = json.loads(file.split('id="routine">')[1].split("</script>")[0])
     assert data["steps"][0]["text"] == text and not data["voice"]
+
+def test_no_automatic_retry_after_timeout(monkeypatch, scene):
+    cloud(monkeypatch)
+    calls = []
+    def timeout(payload):
+        calls.append(1)
+        raise TimeoutError()
+    monkeypatch.setattr(ref, "edit_api", timeout)
+    draft = Draft(True, scene)
+    with ThreadPoolExecutor(2) as pool:
+        draft.begin(TEETH, dict(mode="cloud", colors=COLORS, consent=True), pool)
+        with pytest.raises(ValueError, match="Нет ответа"):
+            finish(draft, pool)
+        draft.poll(pool)
+    assert calls == [1] and draft.phase == "setup" and not draft.consent and draft.scene is scene

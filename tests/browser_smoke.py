@@ -17,7 +17,7 @@ STUBS = """
 import json
 import time
 from pathlib import Path
-import generator, matcher, image_gen, demo
+import generator, matcher, image_gen, demo, reference
 
 
 def plan(messages, sample):
@@ -35,6 +35,15 @@ def generate(prompt, seed, timeout):
     return path.read_bytes()
 
 
+def edit_series(payload):
+    assert len(payload["images"]) == 1 and payload["images"][0]["image_url"].startswith("data:image/jpeg;base64,")
+    assert all(step["text"] in payload["prompt"] for step in demo.steps("Почистить зубы"))
+    with Path("one-request").open("x") as out:
+        out.write("OK")
+    return Path("illustrations/series/teeth.png").read_bytes()
+
+
+reference.edit_api = edit_series
 generator._chat_groq = plan
 image_gen._generate_hf = generate
 exec(compile(Path("app.py").read_text(encoding="utf8"), "app.py", "exec"))
@@ -135,13 +144,29 @@ def check(url, directory):
         expect(page.locator("[data-observation] option[value=hint][selected]")).to_have_count(1)
         page.locator("nav [data-tab=home]").click()
         page.set_viewport_size({"width": 375, "height": 812})
+        click("ref_example")
+        expect(page.locator(".proofCard img")).to_have_count(6)
+        assert page.locator("main[lang]").evaluate("el=>el.scrollWidth<=el.offsetWidth")
+        click("ref_example")
+        expect(page.locator(".proofCard img")).to_have_count(5)
+        click("ref_exit")
         click("ref_start")
         with page.expect_file_chooser() as chooser:
             click("ref_upload")
         chooser.value.set_files(directory / "static/room.png")
         page.locator("#swatchPhoto").wait_for()
-        assert not page.locator("#consent").count()
+        expect(page.locator("[value=cloud]")).to_be_checked()
+        click("ref_generate")
+        expect(page.locator(".error")).to_contain_text("согласие")
+        assert not (directory / "one-request").exists()
+        page.locator("#consent").check()
+        click("ref_generate")
+        expect(page.locator(".proofCard img")).to_have_count(5)
+        assert (directory / "one-request").read_text() == "OK"
+        click("ref_back")
+        expect(page.locator("#consent")).not_to_be_checked()
         assert page.locator("main[lang]").evaluate("el=>el.scrollWidth<=el.offsetWidth")
+        page.locator("[name=method][value=colors]").check()
         page.locator("[data-layer=brush] input").fill("#138d75")
         click("ref_generate")
         expect(page.locator(".proofCard img")).to_have_count(5)
@@ -210,7 +235,7 @@ def main(directory):
     url = f"http://127.0.0.1:{port}"
     env = dict(os.environ, LIBRARY_DIR="library", LOG_DIR="logs", LLM_BACKEND="groq",
                GROQ_API_KEY="mock", HF_TOKEN="mock", POLLINATIONS_API_KEY="", TTS_ENABLED="false",
-               REFERENCE_CLOUD_ENABLED="false", OPENAI_API_KEY="", PYTHONPATH=str(directory))
+               REFERENCE_CLOUD_ENABLED="true", OPENAI_API_KEY="fixture-only", PYTHONPATH=str(directory))
     server = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "fixture.py",
                                "--server.headless=true", "--server.address=127.0.0.1",
                                f"--server.port={port}", "--server.fileWatcherType=none"],
