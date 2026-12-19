@@ -231,6 +231,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const send = (action, info={})=>{
         if(sent)return
         sent=true
+        if(action!=="tick" && action!=="voice")root.inert=true
         setTriggerValue("action",{revision:d.revision, action, ...info})
     }
     const err = message=>{
@@ -265,6 +266,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             say()
         }
     }
+    root.inert=false
     root.className=(prefs.calm?"calm ":"")+(prefs.large?"large ":"")+d.screen+"Page"
     const pageId=d.screen+(d.screen==="player"?d.index+d.paused:d.screen==="home"?tab:"")
     if(d.screen!=="player")root.played=null

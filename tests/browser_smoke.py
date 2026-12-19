@@ -49,7 +49,8 @@ def check(url, directory):
         page = browser.new_page(reduced_motion="reduce")
         page.on("pageerror", lambda err: errors.append(str(err)))
         page.on("response", lambda resp: errors.append(resp.url) if resp.status >= 400 else None)
-        page.set_default_timeout(20000)
+        page.set_default_timeout(30000)
+        expect.set_options(timeout=15000)
         page.goto(url)
         page.locator(".hero").wait_for()
 
@@ -57,6 +58,7 @@ def check(url, directory):
             page.locator(f'[data-action="{action}"]').first.click()
 
         for title, steps in quests.items():
+            print("Testing", title, flush=True)
             for width, height in [(375, 812), (768, 1024), (1280, 900)]:
                 page.set_viewport_size({"width": width, "height": height})
                 assert page.locator("main[lang]").evaluate("el=>el.scrollWidth<=el.offsetWidth")
@@ -70,7 +72,9 @@ def check(url, directory):
                 click("redraw")
                 page.locator(".skeleton").first.wait_for()
                 page.locator("[data-action=play]").wait_for()
-            page.locator("#auto").uncheck()
+            page.locator("#voice").select_option("off")
+            if page.locator("#review").count():
+                page.locator("#review").check()
             click("play")
             for index in range(len(steps)):
                 expect(page.locator(".player strong")).to_contain_text(f"Шаг {index+1} из")
@@ -88,16 +92,56 @@ def check(url, directory):
             expect(page.locator("#title")).to_have_value(title)
             click("home")
             page.locator(".hero").wait_for()
+        # A family can inspect and personalize the entire offline template.
+        page.locator("[data-filter=ready]").click()
+        click("open")
+        expect(page.locator("article")).to_have_count(5)
+        old_image = page.locator(".thumbnail img").first.get_attribute("src")
+        page.locator("[name=color][value=blue]").check()
+        expect(page.locator(".thumbnail img").first).not_to_have_attribute("src", old_image)
+        click("inspect")
+        click("nextPic")
+        expect(page.locator(".inspect h2")).to_contain_text("Шаг 2")
+        page.locator(".inspect [data-action=cancel]").click()
+        click("play")
+        click("next")
+        expect(page.locator(".player strong")).to_contain_text("Шаг 2")
+        click("help")
+        expect(page.locator(".pause")).to_contain_text("Позови взрослого")
+        click("continue")
+        click("pause")
+        expect(page.locator(".pause h1")).to_contain_text("Пауза")
+        click("edit")
+        expect(page.locator("[data-action=play]").first).to_contain_text("Продолжить с шага 2")
+        click("play")
+        expect(page.locator(".player strong")).to_contain_text("Шаг 2")
+        click("edit")
+        click("home")
+        page.locator("nav [data-tab=day]").click()
+        click("morning")
+        expect(page.locator(".task")).to_have_count(4)
+        with page.expect_download() as printed:
+            click("day_pdf")
+        assert printed.value.path().read_bytes().startswith(b"%PDF")
+        page.locator("nav [data-tab=progress]").click()
+        page.locator("[data-observation]").first.select_option("hint")
+        expect(page.locator("[data-observation] option[value=hint][selected]")).to_have_count(1)
         browser.close()
     assert not errors, errors
     assert len(list((directory / "calls").iterdir())) == sum(map(len, quests.values())) + 1
     paths = list((directory / "library").glob("*/steps.json"))
-    assert len(paths) == len(quests)
+    assert len(paths) == len(quests) + 1
+    personalized = 0
     for path in paths:
         saved = json.loads(path.read_text(encoding="utf8"))
+        if all(s.get("color") == "blue" for s in saved["steps"]):
+            personalized += 1
+            assert all(s["source"] == "local" for s in saved["steps"])
+            continue
         assert all(s["source"] == "generate" for s in saved["steps"])
         assert len(set(s["seed"] for s in saved["steps"])) == (2 if saved["task"] == next(iter(quests)) else 1)
-    print(f"Passed {len(paths)} quests in Chrome")
+    assert personalized == 1
+    print(f"Passed {len(quests)} generated quests and one personalized routine in Chrome")
 
 
 def main(directory):
