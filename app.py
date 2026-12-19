@@ -519,7 +519,8 @@ def cards():
             ss.choices[uid] = choice
             ss.covers[uid] = (name, first, items[0])
             result.append(dict(id=uid, title=name, count=len(items), saved=saved,
-                               keywords=" ".join(s["text"] for s in items),
+                               keywords=" ".join(word for s in items for word in (s["text"], *s["tags"])
+                                                 if isinstance(word, str)),
                                duplicate=not saved and name in saved_names, image=picture(first, True)))
         except (OSError, ValueError, TypeError, KeyError) as exc:
             failure("library entry", exc)

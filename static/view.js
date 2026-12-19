@@ -86,8 +86,12 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const filter=root.filter||"all"
         for(const b of root.querySelectorAll("[data-filter]"))b.setAttribute("aria-pressed",b.dataset.filter===filter)
         const term=(root.term||"").trim().toLowerCase().replaceAll("ё","е")
+        const matches=c=>{
+            const words=(c.title+" "+c.keywords).toLowerCase().replaceAll("ё","е")
+            return term.split(/\s+/).every(token=>words.includes(token))
+        }
         const filtered=cards.filter(c=>({all:!c.duplicate,star:d.stars.includes(c.id),own:c.saved,ready:!c.saved})[filter]
-            &&(c.title+" "+c.keywords).toLowerCase().replaceAll("ё","е").includes(term))
+            &&matches(c))
         const message=term?"По этому запросу квестов нет.":filter==="star"?"Нажмите на сердечко рядом с любимым квестом.":"Здесь появятся ваши сохранённые квесты."
         q(".grid").innerHTML=filtered.map(c=>{
             const star=d.stars.includes(c.id), pos=d.resume[c.id]

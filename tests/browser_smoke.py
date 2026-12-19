@@ -92,6 +92,9 @@ def check(url, directory):
             expect(page.locator("#title")).to_have_value(title)
             click("home")
             page.locator(".hero").wait_for()
+        page.locator(".search input").fill("зубная щетка")
+        expect(page.locator(".quest")).to_have_count(1)
+        page.locator(".search input").fill("")
         # A family can inspect and personalize the entire offline template.
         page.locator("[data-filter=ready]").click()
         click("open")
