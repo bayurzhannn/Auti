@@ -19,6 +19,7 @@ from PIL import Image, ImageOps
 import image_gen as art
 import privacy
 import local_scene
+import room_photo
 import visuals
 from common import failure
 from matcher import load_index, normalized
@@ -161,7 +162,11 @@ class Scene:
 
 
 def analyse(encoded):
-    raw = read_photo(encoded)
+    return analyse_checked(read_photo(encoded))
+
+
+def analyse_checked(raw):
+    """Accept only the sanitised, face-checked bytes from read_photo."""
     rgb = np.array(Image.open(io.BytesIO(raw)))
     try:
         boxes = locate(rgb)
@@ -177,7 +182,9 @@ def analyse(encoded):
     # Suggest a background from the upper band, away from foreground objects.
     band = rgb[:max(1, rgb.shape[0]//5)].reshape(-1, 3)
     colors["wall"] = hex_color(band)
-    return Scene(raw, colors, [LABELS[k] for k in boxes], 79 in boxes, local_scene.materials(rgb, boxes))
+    material = local_scene.materials(rgb, boxes)
+    privacy.inspect_image(material.room.view)
+    return Scene(raw, colors, [LABELS[k] for k in boxes], 79 in boxes, material)
 
 
 def card(step):
@@ -238,10 +245,10 @@ def hsv_color(color):
     return cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)[0, 0].astype(float)
 
 
-def colored_step(key, colors, model=False, *, tint_wall=True):
+def colored_step(key, colors, model=False):
     # Masks are specific to the reviewed blue series. Never recolor an uploaded photo.
     base = visuals.dental_file(key, "blue", model)
-    if privacy.inspect_file(base) not in privacy.approved():
+    if privacy.approved().get(privacy.inspect_file(base)) != base.stem:
         raise ValueError("Проверьте исходные карточки.")
     rgb = np.asarray(Image.open(base).convert("RGB"))
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
@@ -251,23 +258,19 @@ def colored_step(key, colors, model=False, *, tint_wall=True):
     regions = {
         "brush": (h >= 94) & (h <= 136) & (s > 55) & (v > 20),
         "cup": zone & (h >= 14) & (h <= 33) & (s > 112),
-        "wall": (y < 580) & (h >= 35) & (h <= 92) & (s > 7),
     }
     result = rgb.astype(np.float32)
     for field, mask in regions.items():
-        if (field == "wall" and not tint_wall) or mask.sum() < 100:
+        if mask.sum() < 100:
             continue
         hue, saturation, light = hsv_color(colors[field])
         target = hsv.copy()
         target[:, :, 0] = hue
         source_sat = np.maximum(np.median(s[mask]), 1)
-        target[:, :, 1] = np.clip(s * min(saturation, 100 if field == "wall" else 255) / source_sat, 0, 255)
-        scale = .72 if field != "wall" else .5
-        target[:, :, 2] = np.clip(v.astype(float) + scale*(light-np.median(v[mask])), 10, 253)
+        target[:, :, 1] = np.clip(s * saturation / source_sat, 0, 255)
+        target[:, :, 2] = np.clip(v.astype(float) + .72*(light-np.median(v[mask])), 10, 253)
         tinted = cv2.cvtColor(target, cv2.COLOR_HSV2RGB)
-        # The low-saturation wall needs a softer edge than the handle and cup.
-        blur = 9.0 if field == "wall" else 1.4
-        alpha = cv2.GaussianBlur(mask.astype(np.float32), (0, 0), blur)[:, :, None]
+        alpha = cv2.GaussianBlur(mask.astype(np.float32), (0, 0), 1.4)[:, :, None]
         result += (tinted-result)*alpha
     return Image.fromarray(np.clip(result, 0, 255).astype("uint8"))
 
@@ -331,11 +334,9 @@ def render(scene, step, mode, colors, consent=False):
     key = card(step)
     if mode != "cloud" and key in visuals.DENTAL:
         model = bool(step.get("model"))
-        auto_wall = scene.material and colors["wall"].lower() == scene.colors["wall"].lower()
-        im = colored_step(key, colors, model, tint_wall=not auto_wall)
-        if auto_wall:
-            with Image.open(visuals.dental_file(key, "blue", model)) as original:
-                im = local_scene.backdrop(im, original, scene.material, dental=True)
+        front = colored_step(key, colors, model)
+        im = room_photo.compose(scene.material.room, front, visuals.card_id(key, "blue", model),
+                                colors=colors, sampled=scene.colors)
     elif mode == "quick" and scene.material:
         im = local_scene.adapt(key, scene.material)
     elif mode == "cloud":
