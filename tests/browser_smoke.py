@@ -151,6 +151,8 @@ def check(url, directory):
         expect(page.locator(".proofCard img")).to_have_count(5)
         click("ref_exit")
         click("ref_start")
+        assert "ChatGPT" not in page.locator(".reference").inner_text()
+        assert page.locator("[data-action=ref_sheet]").count() == 0
         with page.expect_file_chooser() as chooser:
             click("ref_upload")
         chooser.value.set_files(directory / "static/room.png")
@@ -173,7 +175,9 @@ def check(url, directory):
         click("ref_commit")
         expect(page.locator(".error")).to_contain_text("подтверждение")
         page.locator("#confirmPhotos").check()
-        click("ref_commit")
+        click("ref_play")
+        expect(page.locator(".player strong")).to_contain_text("Шаг 1")
+        click("edit")
         page.locator(".editor").wait_for()
         page.locator(".exportBox summary").click()
         with page.expect_download() as file:

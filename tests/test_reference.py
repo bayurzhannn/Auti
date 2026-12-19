@@ -95,10 +95,10 @@ def test_photo_and_results_undergo_face_check(monkeypatch, scene):
 
 
 def test_no_symbols_in_photo_flow(scene, monkeypatch):
-    assert ref.options(TEETH) == ["sheet", "colors"]
+    assert ref.options(TEETH) == ["colors"]
     for title in demo.QUESTS:
         steps = demo.steps(title)
-        assert "sheet" in ref.options(steps) and "home" not in ref.options(steps)
+        assert ref.options(steps) in (["quick"], ["colors"])
         instructions = series.prompt(steps)
         assert all(s["text"] in instructions for s in steps)
     with pytest.raises(ValueError):
@@ -300,3 +300,48 @@ def test_no_automatic_retry_after_timeout(monkeypatch, scene):
             finish(draft, pool)
         draft.poll(pool)
     assert calls == [1] and draft.phase == "setup" and not draft.consent and draft.scene is scene
+
+
+@pytest.mark.parametrize("title", list(demo.QUESTS))
+def test_one_photo_to_review_automatically(title, scene):
+    steps = demo.steps(title)
+    draft = Draft(True)
+    with ThreadPoolExecutor(2) as pool:
+        finished = Future()
+        finished.set_result(scene)
+        draft.phase = "analysis"
+        draft.jobs["analysis"] = finished
+        draft.poll(pool, steps)
+        assert draft.phase == "render"
+        finish(draft, pool)
+    assert draft.phase == "review" and not draft.errors
+    assert len(set(draft.frames.values())) == len(steps)
+    assert not library.LIBRARY.exists()
+    with pytest.raises(ValueError):
+        draft.commit(title, steps, {}, {}, False)
+    public = draft.describe(steps)
+    assert "prompt" not in public and "grid" not in public
+    assert all(item["image"].startswith("data:image/jpeg") for item in public["series"])
+
+
+def test_quick_flow_never_spends_credits_or_sends_without_consent(monkeypatch, scene):
+    cloud(monkeypatch)
+    called = []
+    monkeypatch.setattr(ref, "edit_api", lambda *args: called.append(True))
+    finished = Future()
+    finished.set_result(scene)
+    draft = Draft(True, phase="analysis", jobs={"analysis": finished})
+    draft.poll(None, TEETH)
+    assert draft.phase == "setup" and not called and not draft.consent
+    assert ref.options([{"text":"Неизвестная фраза"}]) == ["cloud"]
+
+
+def test_personal_background_comes_from_reference(scene):
+    other = ref.analyse(base64.b64encode((series.ROOT / "sink.png").read_bytes()).decode())
+    step = demo.steps("Помыть руки")[1]
+    def frame(sample):
+        raw = ref.render(sample, step, "quick", sample.colors)
+        return np.asarray(Image.open(io.BytesIO(raw)),dtype=np.float32)
+    a,b = frame(scene),frame(other)
+    assert np.abs(a[:120,:150]-b[:120,:150]).mean() > 8
+    assert np.abs(a[700:,300:650]-b[700:,300:650]).mean() < 8
