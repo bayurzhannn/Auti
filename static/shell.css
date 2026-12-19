@@ -1,3 +1,4 @@
+@font-face{font-family:Manrope;src:url("app/static/Manrope.ttf") format("truetype");font-weight:200 800;font-display:swap}
 @font-face{font-family:Nunito;src:url("app/static/Nunito.ttf") format("truetype");font-weight:200 1000;font-display:swap}
 [data-testid="stHeader"],[data-testid="stToolbar"],#MainMenu,footer{display:none!important}
 .block-container{max-width:none!important;padding:0!important}

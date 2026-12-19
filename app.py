@@ -12,8 +12,10 @@ from PIL import Image
 
 import clips
 import demo
+import offline
 import family
 import privacy
+from photo_draft import Draft, PERSONAL
 import visuals
 import generator
 import image_gen as art
@@ -34,7 +36,7 @@ def asset(name):
 
 st.html(STATIC / "shell.css")
 view = st.components.v2.component("neurostep", html='<main lang="ru"></main>',
-                                  js=asset("view.js"), css=asset("style.css"))
+                                  js=asset("view.js"), css=asset("style.css") + "\n" + asset("parents.css"))
 ss = st.session_state
 
 
@@ -55,14 +57,17 @@ def encode(path, stamp, small):
 
 def picture(path, small=False):
     try:
-        privacy.inspect_file(path)
-        return encode(path, path.stat().st_mtime_ns, small)
+        digest = privacy.inspect_file(path)
+        return encode(path, digest, small)
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
         failure("read picture", exc)
         return encode(PLACEHOLDER, 0, small)
 
 
 def home():
+    if ss.get("draft"):
+        ss.draft.cancel()
+    ss.draft = None
     for future in ss.get("jobs", {}).values():
         future.cancel()
     try:
@@ -112,7 +117,7 @@ def set_brush(color, model):
         raise ValueError("Выберите цвет щётки.")
     ss.color, ss.model_teeth = color, bool(model)
     for step in ss.steps:
-        if step.get("source") != "upload":
+        if step.get("source") not in PERSONAL:
             path = visuals.adapt(step, color, ss.model_teeth)
             if path:
                 ss.images[step["id"]] = path
@@ -153,7 +158,7 @@ def open_quest(choice):
                     failure("stored clip", exc)
                     remove_clip(step)
                     ss.notice = "Видео недоступно. Для этого шага оставлен первый кадр."
-            if digest in privacy.approved() and step.get("source") != "upload":
+            if digest in privacy.approved() and step.get("source") not in PERSONAL:
                 sample = load_index().get(file.stem)
                 if sample:
                     step["image_prompt"] = sample["image_prompt"]
@@ -208,7 +213,7 @@ def sync(event):
     for entry in inputs:
         step = old.pop(entry["id"], None)
         text = entry["text"].strip()
-        if step and step["text"] != text and step.get("source") == "upload":
+        if step and step["text"] != text and step.get("source") in PERSONAL:
             step.update(text=text, tags=text.split())
             step.pop("image_prompt", None)
             ss.resuming = 0
@@ -419,6 +424,51 @@ def snapshot():
     return (ss.title, [label(s) for s in ss.steps])
 
 
+def start_reference(from_home=False):
+    check_steps()
+    if any(needs_review(s) for s in ss.steps if s.get("source") in PERSONAL):
+        raise ValueError("Сначала проверьте и сохраните загруженные фото и видео.")
+    if not Draft.targets(ss.steps):
+        raise ValueError("У каждого шага уже есть личное фото или видео.")
+    ss.draft = Draft(from_home)
+    ss.screen = "reference"
+
+
+def reference_action(event):
+    action = event["action"]
+    draft = ss.draft
+    if action == "ref_exit":
+        draft.cancel()
+        ss.draft = None
+        if draft.from_home:
+            home()
+        else:
+            ss.screen = "preview"
+        return
+    if action == "ref_back":
+        draft.cancel()
+        draft.phase = "setup"
+        draft.frames.clear()
+        draft.errors.clear()
+        return
+    if draft.phase == "setup":
+        if action == "ref_select" and draft.from_home and event["preset"] in demo.QUESTS:
+            ss.title = event["preset"]
+            ss.steps = [row(s) for s in demo.steps(ss.title)]
+            draft.mode = ""
+        elif action == "ref_upload":
+            draft.set_photo(event["file"], pool())
+        elif action == "ref_generate":
+            draft.begin(ss.steps, event, pool())
+    elif draft.phase == "review":
+        if action == "ref_retry":
+            draft.begin(ss.steps, event, pool(), retry=True)
+        elif action == "ref_commit":
+            folder = draft.commit(event["name"].strip(), ss.steps, ss.images, ss.clips, event.get("review"))
+            open_quest(folder)
+            ss.notice = "Копия сохранена в «Мои». Исходный квест не изменился."
+
+
 def dispatch(event):
     action = event["action"]
     if action == "home":
@@ -426,14 +476,22 @@ def dispatch(event):
         ss.tab = event.get("tab", "home")
         return
     if action == "tick":
-        if ss.screen == "loading":
+        if ss.screen == "reference":
+            ss.draft.poll(pool())
+        elif ss.screen == "loading":
             poll()
         return
     ss.error = ""
+    if ss.screen == "reference":
+        reference_action(event)
+        return
     if ss.screen == "home":
         ss.tab = event.get("tab", "home")
         uid = event.get("choice")
-        if action == "new":
+        if action == "ref_start":
+            open_quest("Почистить зубы")
+            start_reference(True)
+        elif action == "new":
             ss.screen = "create"
         elif action == "open":
             open_quest(ss.choices[uid])
@@ -476,6 +534,9 @@ def dispatch(event):
         sync(event)
         ss.voice = event.get("voice") if event.get("voice") in ("auto", "button", "off") else ss.voice
         ss.auto = ss.voice == "auto"
+        if action == "ref_start":
+            start_reference()
+            return
         if action == "format":
             ss.symbols = event.get("symbols") is True
             return
@@ -509,6 +570,16 @@ def dispatch(event):
             upload(event["index"], event["file"])
         elif action == "prepare":
             prepare()
+        elif action == "portable":
+            check_steps()
+            confirm_frames(event.get("review") is True)
+            # Only include display-ready media for this quest.
+            frames = [dict(text=s["text"], image=picture(displayed(s)),
+                           clip=clips.uri(ss.clips.get(s["id"]), s)) for s in ss.steps]
+            file = offline.bundle(frames, ss.prefs, ss.voice)
+            if len(file) > 65_000_000:
+                raise ValueError("Файл слишком большой. Сократите видео или выберите PDF.")
+            ss.portable = base64.b64encode(file).decode()
         elif action == "print":
             check_steps()
             confirm_frames(event.get("review") is True)
@@ -592,7 +663,7 @@ def cards():
             else:
                 name, items = choice, demo.steps(choice)
                 first = BASE / load_index()[demo.QUESTS[name][0]]["file"]
-            if (visuals.dental_id(items[0]) == "brush" and items[0].get("source") != "upload"
+            if (visuals.dental_id(items[0]) == "brush" and items[0].get("source") not in PERSONAL
                     and first.is_file() and first.parent == BASE / "cards"):
                 color = items[0].get("color", ss.prefs["color"])
                 if color in family.COLORS:
@@ -629,19 +700,23 @@ def model():
         out["pdf"] = ss.pop("download", None)
         out.update(cards=cards(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
                    today=date.today().isoformat(), **family.summary(data))
+    elif ss.screen == "reference":
+        out.update(ss.draft.describe(ss.steps))
     elif ss.screen == "loading":
         out.update(checking="clip" in ss.jobs, planning="plan" in ss.jobs, pending=len(ss.jobs), total=len(ss.steps))
     elif ss.screen == "preview":
         ss.shown = {s["id"]: privacy.inspect_file(ss.images[s["id"]]) for s in ss.steps
                     if s["id"] in ss.images and ss.images[s["id"]] != PLACEHOLDER}
         out["rows"] = [dict(id=s["id"], text=s["text"], retry=s.get("retry", False),
-                            personal=s.get("source") == "upload",
+                            personal=s.get("source") in PERSONAL,
                             clip=clips.uri(ss.clips.get(s["id"]), s),
                             image=picture(displayed(s), "review") if s["id"] in ss.images else "",
                             missing=s.get("source") == "placeholder" or ss.images.get(s["id"]) == PLACEHOLDER)
                        for s in ss.steps]
         out["saved"] = bool(ss.directory)
-        out.update(color=ss.color, dental=any(visuals.dental_id(s) for s in ss.steps),
+        out["portable"] = ss.pop("portable", None)
+        out["canPersonalize"] = bool(Draft.targets(ss.steps))
+        out.update(color=ss.color, dental=any(visuals.dental_id(s) and s.get("source") not in PERSONAL for s in ss.steps),
                    modelTeeth=ss.model_teeth, resuming=ss.resuming,
                    symbols=ss.symbols, review=any(needs_review(s) for s in ss.steps),
                    hasSymbols=any(visuals.symbol_for(ss.images[s["id"]], s) for s in ss.steps
@@ -675,7 +750,7 @@ def model():
     return dict(out, error=ss.error)
 
 
-if "revision" not in ss or "prefs" not in ss or "clips" not in ss:
+if "revision" not in ss or "prefs" not in ss or "draft" not in ss:
     home()
 try:
     state = model()

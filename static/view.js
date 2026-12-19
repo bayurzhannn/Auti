@@ -20,6 +20,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         `<button type="button" class="${cls}" data-action="${action}" ${attr}>${text}</button>`
     Object.assign(icons,{
         shapes:"M9 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 12h9v9h-9zM14 8l4-6 4 6zM2 20l5-7 4 7z",
+        download:"M12 3v11M7 10l5 5 5-5M4 15v5h16v-5",
+        camera:"M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
         film:"M3 5h13v14H3zM16 10l6-4v12l-6-4Z",
         books:"M3 4h5v16H3zM8 4h5v16H8zM14 5l4-1 4 15-4 1zM3 15h10",
         day:"M3 6q0-1 2-1h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2zM7 3v4M17 3v4M3 10h18M8 15l3 3 5-5",
@@ -135,11 +137,50 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             `<label><input type="radio" name="color" value="${id}" ${color===id?"checked":""}><span><i class="${id}"></i>${name}</span></label>`).join("")}</div></fieldset>
             ${d.screen==="preview"&&d.symbols?"":toggle("model","На фото показать макет зубов",model)}`
     }
+    const soundTest=value=>`<div class="soundTest" ${value==="off"?"hidden":""}>
+        ${d.enabled?"<small>Озвучка через Edge TTS. Текст шага отправляется в сервис при прослушивании.</small>":
+            btn("soundcheck",ic("sound")+"Проверить голос устройства","link")}
+        <small role="status"></small></div>`
+    // Ask for the installed voices early. Some browsers populate this list asynchronously.
+    const systemVoice=()=>window.speechSynthesis?.getVoices().find(v=>v.localService && /^ru([-_]|$)/i.test(v.lang))
+    if(!d.enabled)systemVoice()
+    function stopSpeech(){
+        clearTimeout(root.speechTimer)
+        root.narration=null
+        window.speechSynthesis?.cancel()
+    }
+    function speakLocal(text,fail,done){
+        stopSpeech()
+        try{
+            const voice=systemVoice()
+            if(!voice)return fail()
+            const speech=new SpeechSynthesisUtterance(text)
+            speech.lang="ru-RU"
+            speech.voice=voice
+            speech.rate=.9
+            root.narration=speech
+            const finish=callback=>{
+                if(root.narration!==speech)return
+                root.narration=null
+                clearTimeout(root.speechTimer)
+                callback?.()
+            }
+            root.speechTimer=setTimeout(()=>{
+                if(root.narration!==speech)return
+                finish(fail)
+                window.speechSynthesis?.cancel()
+            },done?5000:16000)
+            speech.onerror=()=>finish(fail)
+            speech.onend=()=>finish(done)
+            speechSynthesis.speak(speech)
+        }catch{stopSpeech();fail()}
+    }
     function settings(){
         return `<dialog class="settings"><div class="line"><h2>Настройки семьи</h2>${iconBtn("cancel","close","Закрыть")}</div>
             <p>Для всех квестов на этом компьютере.</p>${format(prefs.symbols)}
             <div class="settingsPair">${voice(prefs.voice)}
             <label>Награда в конце<select id="reward">${choices({star:"Звезда",check:"Галочка",plain:"Только текст"},prefs.reward)}</select></label></div>
+            ${soundTest(prefs.voice)}
             ${toggle("calm","Без анимации интерфейса",prefs.calm)}${toggle("large","Крупный текст в плеере",prefs.large)}
             ${toggle("after","Показать следующий шаг текстом",prefs.next)}
             <h3>Для новых квестов о чистке зубов</h3>${brush(prefs.color,prefs.model)}
@@ -147,20 +188,125 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${btn("settings","Сохранить настройки","primary fill")}</dialog>`
     }
     function home(){
-        return `<header class="mast">${logo}<nav>${Object.entries(tabs).map(([id,[icon,text]])=>
-            btn("home",ic(icon)+text,id===tab?"active":"",`data-tab="${id}" ${id===tab?'aria-current="page"':""}`)).join("")}</nav>
-            <div class="tools">${iconBtn("options","settings","Настройки семьи")}${newBtn}</div></header>${errors}
-            ${{home:library,day,progress}[tab]()}${settings()}`
+        return `<div class="workspace"><aside class="rail">${logo}
+            <nav>${Object.entries(tabs).map(([id,[icon,text]])=>
+                btn("home",ic(icon)+text,id===tab?"active":"",`data-tab="${id}" ${id===tab?'aria-current="page"':""}`)).join("")}</nav>
+            <div class="railEnd">${btn("guide",ic("help")+"<span>Как пользоваться</span>","quiet",attr("Как пользоваться"))}
+            ${btn("options",ic("settings")+"<span>Настройки семьи</span>","quiet",attr("Настройки семьи"))}</div>
+            </aside><section class="shelf">${errors}${{home:library,day,progress}[tab]()}</section></div>
+            ${settings()}<dialog class="guide"><div class="line"><h2>Первый квест</h2>${iconBtn("cancel","close","Закрыть")}</div>
+            <h3>1. Выберите знакомое дело</h3><p>Откройте карточку и проверьте действия по порядку. Нажмите на картинку, чтобы увеличить её.</p>
+            <h3>2. Подберите изображения</h3><p>Выберите фото или пиктограммы. «По фото дома» поможет оформить всю серию. К отдельному шагу можно добавить свой снимок или короткое видео.</p>
+            <h3>3. Подготовьте экран</h3><p>В настройках семьи выберите звук, размер текста и вид награды. Передайте устройство ребёнку после нажатия «Начать квест».</p>
+            <p class="note">«Нужна помощь» предлагает показать экран взрослому рядом. Приложение не рассылает уведомления. Квесты и история общие для всех пользователей этого компьютера.</p></dialog>`
     }
-    const filters={all:"Все",star:"Избранное",own:"Мои",ready:"Готовые"}
+    const filters={all:"Все",ready:"Готовые",own:"Мои",star:"Избранное"}
     function library(){
-        return `<section class="hero"><div><h1>Самостоятельность<br><em>шаг за шагом</em></h1>
-            <p>Знакомые дела в картинках. Один шаг за раз,<br class="wide"> в удобном для ребёнка темпе.</p>
-            ${btn("home",(plan.length?"Открыть мой день":"Собрать мой день")+ic("go"),"primary",'data-tab="day"')}</div></section>
-            <div class="catalog"><h2>Квесты</h2><div class="filters">${Object.entries(filters).map(([key,text])=>
-                btn("filter",(key==="star"?ic("heart"):"")+text,"",`data-filter="${key}"`)).join("")}</div>
-            <label class="search">${ic("search")}<input type="search" aria-label="Найти квест" placeholder="Найти квест" value="${esc(root.term)}"></label></div>
-            <div class="grid"></div>`
+        const resume=cards.find(c=>c.saved && d.resume[c.id]>0 && d.resume[c.id]<c.count)
+        return `<header class="libraryHead"><h1>Библиотека</h1>
+            <label class="search">${ic("search")}<input type="search" aria-label="Найти квест" placeholder="Поиск по квестам" value="${esc(root.term)}"></label>
+            ${newBtn}</header>
+            <section class="hero"><div><h2>Квест по фото дома</h2>
+            <p>Один снимок задаст цвета или обстановку для всей серии.</p>
+            ${btn("ref_start",ic("camera")+"Выбрать фото","primary")}</div></section>
+            ${resume?btn("open",`<img alt="" src="${resume.image}"><span><small>Продолжить с шага ${d.resume[resume.id]+1} из ${resume.count}</small>${esc(resume.title)}</span>${ic("go")}`,"resumeRow",`data-choice="${esc(resume.id)}"`):""}
+            <div class="catalog"><div class="filters">${Object.entries(filters).map(([key,text])=>
+                btn("filter",text,"",`data-filter="${key}"`)).join("")}</div>
+            <span class="amount" aria-live="polite"></span></div><div class="grid"></div>`
+    }
+    const layers={brush:"Щётка",cup:"Стакан",wall:"Стена"}
+    const modes={
+        colors:["Цвета на готовых фото","Подберём цвет щётки, стакана и плитки. Форма предметов и раковины останется как в готовой серии."],
+        home:["Снимок и пиктограмма","На каждом шаге будет ваш снимок целиком и один знак с действием."],
+        cloud:["Новые сцены с ИИ","OpenAI создаст кадры по вашему фото и тексту. Модель может изменить детали комнаты и предметов."]
+    }
+    function consent(count){
+        return `<div class="permission"><b>Обработка в OpenAI</b>
+            <p>Будет отправлен снимок без метаданных и текст каждого создаваемого шага. До ${count} платных запросов. Остановка не отменит уже отправленные запросы.</p>
+            ${toggle("consent","На фото нет людей, документов и личных данных. Разрешаю отправку в OpenAI для этой серии.",false)}</div>`
+    }
+    function reference(){
+        const busy=["analysis","render"].includes(d.phase)
+        const header=`<header class="back">${btn("ref_exit",ic("back")+"Назад","quiet")}${logo}<span class="parent">Родителю</span></header>`
+        if(busy)return `${header}<section class="working paper" aria-live="polite">
+            <h1>${d.phase==="analysis"?"Проверяем снимок":"Готовим серию"}</h1>
+            ${d.phase==="analysis"?`<p>Проверка лиц и поиск предметов на этом компьютере.</p>`:`<p>Обработано ${d.finished} из ${d.targetCount}</p><progress value="${d.finished}" max="${d.targetCount}"></progress>`}
+            ${btn("ref_back","Остановить")}</section>`
+        if(d.phase==="review"){
+            const name=d.title.endsWith(" (дома)")?d.title.slice(0,70)+" 2":d.title.slice(0,72)+" (дома)"
+            return `${header}<section class="proof"><h1>Проверьте серию</h1>
+                <p>${esc(d.title)} · ${esc(modes[d.mode][0])}. Нажмите на кадр, чтобы увеличить его.</p>${errors}
+                <div class="proofGrid">${d.series.map((s,i)=>`<div class="proofCard">
+                    ${s.image?btn("zoom",`<img src="${s.image}" alt="${esc(s.text)}">${ic("search")}`,"enlarge",`data-at="${i}"`):`<div class="problem">${esc(s.error)}</div>`}
+                    <span>${s.number}. ${esc(s.text)}</span></div>`).join("")}</div>
+                ${d.kept?`<p class="note">Оставили без изменений ваши фото и видео на ${d.kept} шагах.</p>`:""}
+                ${d.failed?`<div class="paper tryAgain"><h2>Не все кадры готовы</h2><p>Исходный квест не изменён. Можно повторить только недостающие кадры или вернуться к настройкам.</p>
+                    ${d.mode==="cloud"?consent(d.failed):""}
+                    <div class="buttons">${btn("ref_back","К настройкам")}${btn("ref_retry","Повторить","primary")}</div></div>`:
+                    `<div class="paper sign"><label>Название копии<input id="copyName" value="${esc(name)}" maxlength="80"></label>
+                    ${toggle("confirmPhotos","Все кадры проверены. Лиц нет, действия понятны и безопасны для ребёнка.",false)}
+                    <div class="buttons">${btn("ref_back",ic("back")+"Изменить")}${btn("ref_commit","Сохранить копию","primary")}</div></div>`}
+                <dialog class="inspect proofZoom"><div class="line"><h2></h2>${iconBtn("cancel","close","Закрыть")}</div><img alt=""><p></p>
+                    <div class="line">${btn("zoomPrev",ic("back")+"Назад")}${btn("zoomNext","Дальше"+ic("go"),"primary")}</div></dialog></section>`
+        }
+        const selected=d.modes.includes(d.mode)?d.mode:d.modes[0]
+        return `${header}<section class="reference"><h1>Квест по фото дома</h1>
+            <p>Снимите предметы там, где ребёнок ими пользуется. Проверьте, что в кадре нет людей, отражений и документов.</p>${errors}
+            <div class="refSplit"><div class="refPhoto">
+            ${d.photo?`<div class="sampleArea"><img src="${d.photo}" id="swatchPhoto" alt="Снимок для серии"></div>
+                <div class="line"><small>${d.found.length?"На снимке могут быть "+esc(d.found.join(", "))+".":"Предметы не распознаны. Проверьте настройки вручную."}</small>${btn("ref_upload","Заменить","link")}</div>`
+                :btn("ref_upload",`${ic("camera")}<b>Загрузить фотографию</b><small>JPEG или PNG до 12 МБ, от 240 пикселей по короткой стороне</small>`,"drop")}
+                <div class="localNote">${ic("shield")}<span>Проверка на компьютере. Отправка в OpenAI возможна только с отдельного согласия.</span></div>
+                </div>
+            <aside class="paper chooseRef">${d.fromHome?`<label>Квест<select id="preset">${choices(Object.fromEntries(d.presets.map(x=>[x,x])),d.title)}</select></label>`:`<h2>${esc(d.title)}</h2>`}
+            ${d.kept?`<p class="note">Свои фото и видео останутся на месте. Подготовим ${count(d.targetCount)}.</p>`:""}
+            ${d.modes.length?`<fieldset class="methods"><legend>Как оформить шаги</legend>
+                ${d.modes.map(k=>`<label><input name="method" type="radio" value="${k}" ${selected===k?"checked":""}><span><b>${modes[k][0]}</b><small>${modes[k][1]}</small></span></label>`).join("")}
+                </fieldset>`:`<p>Нет готовых карточек для всех фраз. Выберите квест из библиотеки или добавьте изображения к отдельным шагам.</p>`}
+            ${d.photo&&d.modes.includes("colors")?`<div class="samples" ${selected==="home"?"hidden":""}>
+                <h3>Цвета серии</h3><p>${d.detected?"Проверьте предложенные цвета.":"Щётку не удалось определить уверенно."} Выберите предмет и нажмите на него на фото или измените цвет в кружке.</p>
+                <div class="sampleRow">${Object.entries(layers).map(([key,label])=>`<div data-layer="${key}" class="${key==="brush"?"picked":""}">
+                    <input type="color" aria-label="Цвет, ${label}" value="${esc(d.colors[key])}">${btn("layer",label,"link",`aria-pressed="${key==="brush"}"`)}</div>`).join("")}</div></div>`:""}
+            ${d.modes.includes("cloud")?`<div id="remote" ${selected!=="cloud"?"hidden":""}>${consent(d.targetCount)}</div>`:""}
+            ${d.modes.length?btn("ref_generate","Подготовить серию"+ic("go"),"primary fill",d.photo?"":"disabled"):""}
+            <small>Квест сохранится отдельной копией после проверки.</small>
+            </aside></div></section>`
+    }
+    function pickPhoto(){
+        const input=document.createElement("input")
+        input.type="file"
+        input.accept="image/jpeg,image/png"
+        input.onchange=()=>{
+            const file=input.files[0]
+            if(!file)return
+            if(file.size>12000000)return err("Снимок больше 12 МБ. Выберите файл поменьше.")
+            const reader=new FileReader()
+            reader.onload=()=>send("ref_upload",{file:reader.result.split(",")[1]})
+            reader.onerror=()=>err("Не удалось открыть снимок. Выберите другой файл.")
+            reader.readAsDataURL(file)
+        }
+        input.click()
+    }
+    function zoomRef(i){
+        const modal=q(".proofZoom"), entry=d.series[i]
+        if(!entry?.image)return
+        modal.dataset.at=i
+        modal.querySelector("h2").textContent=`Шаг ${entry.number}`
+        modal.querySelector("img").src=entry.image
+        modal.querySelector("p").textContent=entry.text
+        modal.querySelector("[data-action=zoomPrev]").disabled=!d.series[i-1]?.image
+        modal.querySelector("[data-action=zoomNext]").disabled=!d.series[i+1]?.image
+        if(!modal.open)modal.showModal()
+    }
+    function pixel(e){
+        const img=e.target
+        const field=q(".picked input")
+        if(!field||field.closest("[hidden]")||!img.complete||!img.naturalWidth)return
+        const r=img.getBoundingClientRect()
+        const ctx=document.createElement("canvas").getContext("2d")
+        ctx.drawImage(img,Math.floor((e.clientX-r.left)*img.naturalWidth/r.width),Math.floor((e.clientY-r.top)*img.naturalHeight/r.height),1,1,0,0,1,1)
+        const data=ctx.getImageData(0,0,1,1).data
+        field.value="#"+[...data].slice(0,3).map(n=>n.toString(16).padStart(2,"0")).join("")
     }
     function updateGrid(){
         const filter=root.filter||"all"
@@ -172,6 +318,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         }
         const filtered=cards.filter(c=>({all:!c.duplicate,star:d.stars.includes(c.id),own:c.saved,ready:!c.saved})[filter]
             &&matches(c))
+        const n=filtered.length
+        q(".amount").textContent=n+" "+(n%100>10&&n%100<15?"квестов":n%10===1?"квест":n%10>=2&&n%10<=4?"квеста":"квестов")
         const message=term?"По этому запросу квестов нет.":filter==="star"?"Нажмите на сердечко рядом с любимым квестом.":"Здесь появятся ваши сохранённые квесты."
         q(".grid").innerHTML=filtered.map(c=>{
             const star=d.stars.includes(c.id), pos=d.resume[c.id]
@@ -232,7 +380,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(d.checking)return `${top}<section class="narrow paper center" role="status"><h1>Проверяем видео</h1><p>Просматриваем кадры на этом компьютере. Звук не сохраняется.</p></section>`
         const n = d.total - d.pending
         return `${top}<section class="narrow paper center" aria-live="polite">
-            <h1>${d.planning?"ИИ думает…":"Готовим картинки"}</h1>
+            <h1>${d.planning?"Составляем план":"Готовим картинки"}</h1>
             <p>${d.planning?"Разбиваем задачу на простые шаги":`Готово ${n} из ${d.total}`}</p>
             ${!d.planning?`<progress value="${n}" max="${d.total}"></progress>`:""}
             <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></section>`
@@ -270,19 +418,22 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const stats=d.stats
         const help=Object.keys(stats).filter(k=>k.startsWith("help_")).sort((a,b)=>stats[b]-stats[a])[0]
         const most=Object.keys(stats).filter(k=>k.startsWith("back_")).sort((a,b)=>stats[b]-stats[a])[0]
-        return `${top}<section class="editor"><h1>Подготовка квеста</h1>
+        return `${top}<section class="editor"><div class="line editHead"><h1>${esc(d.title)}</h1>${d.canPersonalize?btn("ref_start",ic("camera")+"По фото дома","referenceLink"):""}</div>
             <p>Нажмите на кадр, чтобы увеличить. Для каждого шага подойдёт фото или видео до 6 секунд и 12 МБ.</p>
             ${d.notice?`<p class="notice" role="status">${esc(d.notice)}</p>`:""}${errors}
             <div class="mediaStatus" role="status"></div><div class="split"><div id="listArea"><div id="list">${list()}</div>
             <div class="buttons space">${btn("add",ic("plus")+"Добавить шаг","",rows.length>=8?"disabled":"")}
             ${d.saved?btn("delete",ic("bin")+"Удалить квест","danger"):""}</div>
             ${d.saved?`<p class="note">Завершено раз — ${Number(stats.complete||0)}${most?` · Чаще возвращаются с шага ${Number(most.slice(5))}`:""}${help?` · Чаще просят помощи на шаге ${Number(help.slice(5))}`:""}</p>`:""}</div>
-            <aside class="paper setup">${title}${d.hasSymbols?format(d.symbols):""}${voice(d.voiceMode)}
+            <aside class="paper setup">${title}${d.hasSymbols?format(d.symbols):""}${voice(d.voiceMode)}${soundTest(d.voiceMode)}
             ${d.dental?brush(d.color,d.modelTeeth)+`<small>Цвет изменится во всей готовой серии. Ваши фото и видео сохранятся.</small>`:""}
             <div class="safe">${ic("shield")}<span>Кадры без лиц</span></div>
             ${d.review?toggle("review","Все кадры и видео проверены. Лиц нет, ребёнку подходит.",false):
                 `<small>Снимайте знакомые предметы и руки. Видео будет без звука.</small>`}
-            <div class="actions"></div></aside></div>
+            <div class="actions"></div>
+            <details class="exportBox"><summary>${ic("download")}Занятие без интернета</summary>
+            <small>HTML-файл откроется в браузере без сервера. В нём видны фото и видео квеста. Храните файл у себя. История не записывается. Звук доступен по кнопке с русским голосом устройства.</small>
+            ${btn("portable","Скачать плеер","fill")}</details></aside></div>
             <dialog><h2>Удалить квест?</h2><p>Он исчезнет из библиотеки и плана дня.</p><div class="buttons">${btn("cancel","Отмена")}${btn("confirm","Удалить","danger")}</div></dialog>
             <dialog class="inspect"><div class="line"><h2></h2>${iconBtn("cancel","close","Закрыть")}</div>
             <img alt=""><div class="movieSlot"></div><p></p><div class="line">${btn("prevPic",ic("back")+"Назад")}${btn("nextPic","Дальше"+ic("go"),"primary")}</div></dialog></section>`
@@ -295,6 +446,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             (resume?btn("play","Начать сначала","quiet fill"):"")+
             `<div class="buttons">${btn("save","Сохранить")}${btn("print",ic("print")+"PDF","",attr("Скачать PDF"))}</div>`:
             btn("prepare",d.error||rows.some(s=>s.missing)?"Повторить":"Подготовить картинки","primary fill")
+        q('.exportBox').hidden=!ready
         q('[data-action=add]').disabled=rows.length>=8
     }
     function segments(pos){
@@ -304,9 +456,9 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(d.paused)return `<section class="pause center"><i>${ic(d.paused==="help"?"help":"pause")}</i>
             <h1>${d.paused==="help"?"Позови взрослого":"Пауза"}</h1>
             <p>${d.paused==="help"?"Покажи этот экран взрослому рядом.":"Можно отдохнуть."}</p>
-            ${btn("continue",ic("play")+"Продолжить","primary")}${btn("edit","Родителю","quiet")}</section>`
+            ${btn("continue",ic("play")+"Продолжить","primary")}${d.offline?"":btn("edit","Родителю","quiet")}</section>`
         const dots=segments(d.index)
-        return `<section class="player center"><header>${btn("edit",ic("back")+"Родителю","quiet")}
+        return `<section class="player center"><header>${d.offline?"<span></span>":btn("edit",ic("back")+"Родителю","quiet")}
             <strong>Шаг ${d.index+1} из ${d.total}</strong>${btn("pause",ic("pause")+"Пауза","quiet")}</header>
             <div class="dots" aria-hidden="true">${dots}</div>
             <img class="scene" alt="${esc(d.text)}" src="${d.image}">
@@ -324,7 +476,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <h1 role="status">Квест завершён!</h1>
             ${prefs.reward==="plain"?"":`<div class="dots" aria-hidden="true">${segments(d.total)}</div>`}
             <p>Все шаги выполнены.</p>
-            <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${btn("home",ic("home")+(tab==="day"?"Мой день":"На главную"))}</div></section>`
+            <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${d.offline?"":btn("home",ic("home")+(tab==="day"?"Мой день":"На главную"))}</div></section>`
     }
     let sent=false
     const send = (action, info={})=>{
@@ -341,15 +493,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     function say(){
         const status = q(".voiceStatus")
         const fail = ()=>{if(status && root.last===pageId) status.innerHTML="Озвучка недоступна. "+btn("voice","Повторить","link")}
-        function local(){
-            if(!window.speechSynthesis)return fail()
-            speechSynthesis.cancel()
-            const u=new SpeechSynthesisUtterance(d.text)
-            u.lang="ru-RU"
-            u.rate=.9
-            u.onerror=fail
-            speechSynthesis.speak(u)
-        }
+        const local=()=>speakLocal(d.text,fail)
         if(d.sound){
             root.audio?.pause()
             root.audio=new Audio("data:audio/mpeg;base64,"+d.sound)
@@ -367,14 +511,22 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     }
     root.inert=false
     root.className=(prefs.calm?"calm ":"")+(prefs.large?"large ":"")+d.screen+"Page"
-    const pageId=d.screen+(d.screen==="player"?d.index+d.paused:d.screen==="home"?tab:"")
+    const pageId=d.screen+(d.phase||"")+(d.screen==="player"?d.index+d.paused:d.screen==="home"?tab:"")
     if(d.screen!=="player")root.played=null
     const samePlayer=pageId===root.last && d.screen==="player" && q(".scene")
     if(d.screen==="preview" && d.saved && root.filter==="ready")root.filter="all"
     if(!samePlayer){
-        root.innerHTML=({home,create,preview,loading,player,finale}[d.screen]||(()=>errors+back))()
+        root.innerHTML=({home,reference,create,preview,loading,player,finale}[d.screen]||(()=>errors+back))()
         if(q(".grid"))updateGrid()
         if(d.screen==="preview")actions()
+        if(d.portable){
+            const bytes=Uint8Array.from(atob(d.portable),x=>x.charCodeAt(0))
+            const link=document.createElement("a")
+            link.href=URL.createObjectURL(new Blob([bytes],{type:"text/html;charset=utf-8"}))
+            link.download="NeuroStep.html"
+            link.click()
+            setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+        }
         if(d.pdf){
             const a=document.createElement("a")
             a.href="data:application/pdf;base64,"+d.pdf
@@ -389,7 +541,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     }
     if(d.screen==="player"&&!d.paused)updateVoice()
     clearTimeout(root.timer)
-    if(d.waiting || d.screen==="loading")root.timer=setTimeout(()=>send("tick"),400)
+    if(d.waiting || d.screen==="loading" || ["render","analysis"].includes(d.phase))root.timer=setTimeout(()=>send("tick"),400)
 
     root.oninput = ev=>{
         if(ev.target.type==="search"){
@@ -412,6 +564,19 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         }
     }
     root.onchange = e=>{
+        if(e.target.id==="voice"){
+            stopSpeech()
+            q(".soundTest").hidden=e.target.value==="off"
+            return
+        }
+        if(e.target.id==="preset")return send("ref_select",{preset:e.target.value})
+        if(e.target.name==="method"){
+            if(q("#remote"))q("#remote").hidden=e.target.value!=="cloud"
+            if(q("#consent"))q("#consent").checked=false
+            if(q(".samples"))q(".samples").hidden=e.target.value==="home"
+            return
+        }
+        if(e.target.type==="color")e.target.closest("[data-layer]").querySelector("button").click()
         if(e.target.dataset.observation)return send("support",{choice:e.target.dataset.observation,support:e.target.value,tab})
         if(d.screen==="preview" && e.target.matches("[name=format]")){
             send("format",{title:q("#title").value,voice:q("#voice").value,
@@ -429,11 +594,46 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         }
     }
     root.onclick = ev=>{
+        if(ev.target.id==="swatchPhoto")return pixel(ev)
         const el=ev.target.closest("[data-action]")
         if(!el)return
         const a=el.dataset.action
+        if(a==="soundcheck"){
+            const status=q(".soundTest [role=status]")
+            status.textContent="Проверка звука…"
+            return speakLocal("Первый шаг.",()=>{
+                status.textContent="Русский голос устройства недоступен. Выберите «Без звука» или установите голос на устройстве."
+            },()=>{status.textContent="Если вы слышите «Первый шаг», звук готов."})
+        }
+        if(d.screen!=="player"&&root.narration)stopSpeech()
+        if(a==="guide")return q(".guide").showModal()
+        if(a==="zoom")return zoomRef(Number(el.dataset.at))
+        if(a==="zoomPrev"||a==="zoomNext")return zoomRef(Number(q(".proofZoom").dataset.at)+(a==="zoomNext"?1:-1))
+        if(a==="ref_upload")return pickPhoto()
+        if(a==="layer"){
+            for(const p of root.querySelectorAll("[data-layer]")){
+                const selected=p.contains(el)
+                p.classList.toggle("picked",selected)
+                p.querySelector("button").setAttribute("aria-pressed",selected)
+            }
+            return
+        }
+        if(a==="ref_generate"||a==="ref_retry"){
+            const mode=q("[name=method]:checked")?.value||d.mode
+            const consent=!!q("#consent")?.checked
+            if(mode==="cloud"&&!consent)return err("Для отправки фото подтвердите отдельное согласие.")
+            const colors=Object.fromEntries(Object.keys(layers).map(key=>[key,q('[data-layer="'+key+'"] input')?.value||d.colors[key]]))
+            return send(a,{colors,consent,mode})
+        }
+        if(a==="ref_commit"){
+            if(!q("#confirmPhotos").checked)return err("Проверьте серию и отметьте подтверждение перед сохранением.")
+            return send(a,{name:q("#copyName").value,review:true})
+        }
         if(a==="loop")return toggleLoop(el,el.getAttribute("aria-pressed")!=="true")
-        if(a==="options")return q("dialog").showModal()
+        if(a==="options"){
+            q(".settings").onclose=stopSpeech
+            return q(".settings").showModal()
+        }
         if(a==="cancel")return el.closest("dialog").close()
         if(a==="inspect")return inspectStep(Number(el.closest("article").dataset.index))
         if(a==="prevPic"||a==="nextPic")return inspectStep(Number(q(".inspect").dataset.index)+(a==="nextPic"?1:-1))
@@ -471,7 +671,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(d.screen==="player" && a!=="voice"){
             if(q(".movie[aria-pressed=true]"))toggleLoop(q(".movie"),false)
             root.audio?.pause()
-            window.speechSynthesis?.cancel()
+            stopSpeech()
         }
         const payload={title:q("#title")?.value, details:q("#details")?.value,
             choice:el.dataset.choice, index:d.index, room:q('#room')?.value, tab:el.dataset.tab||(d.screen==='finale'&&tab!=='day'?'home':tab)}
