@@ -229,6 +229,22 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 .sourceProof small{font-size:15px;color:var(--brand);font-weight:750}
 .sourceProof p{margin:6px 0}
 .sourceProof button.link{min-height:38px;padding:0}
+.inspect.proofZoom{width:min(94vw,980px)}
+.compareScenes{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center;margin:12px 0}
+.compareScenes figure{margin:0;min-width:0}
+.compareScenes figure img{width:100%;height:min(48dvh,40vw);object-fit:contain;margin:0;background:#f2f4f0}
+.compareScenes figcaption{font-size:14px;font-weight:700;margin-top:7px}
+.faucetEdit{margin:12px 0;background:#f1f6f2;border-radius:14px;padding:10px 15px}
+.faucetEdit summary{color:var(--brand);font-weight:750;padding:9px 0;cursor:pointer}
+.faucetEdit .pointView{position:relative;max-width:410px;margin:12px auto}
+.pointView img{display:block;cursor:crosshair;width:100%;border-radius:12px}
+#tapMarker{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:3px solid white;box-shadow:0 0 0 3px #095750;width:22px;height:22px;pointer-events:none}
+@media(max-width:620px){
+ .compareScenes{grid-template-columns:1fr;gap:12px}
+ .compareScenes figure img{height:min(33dvh,73vw)}
+ .compareScenes figure+figure img{height:18dvh}
+ .proofZoom p{font-size:18px;margin:10px 0}
+}
 .proofGrid.six{grid-template-columns:repeat(3,minmax(0,1fr))}
 .proofGrid.six .proofCard .enlarge{display:flex;align-items:center;justify-content:center}
 @media(min-width:1000px){

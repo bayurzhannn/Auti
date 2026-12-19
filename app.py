@@ -8,13 +8,14 @@ from datetime import date
 from uuid import uuid4
 
 import streamlit as st
-from PIL import Image
+from PIL import Image, ImageOps
 
 import clips
 import demo
 import offline
 import family
 import privacy
+import reference
 import series
 from photo_draft import Draft, PERSONAL
 import visuals
@@ -78,7 +79,7 @@ def home():
         prefs = family.DEFAULTS.copy()
     ss.update(uid="", tab="home", prefs=prefs, color=prefs["color"], model_teeth=prefs["model"],
               room="", paused="", resuming=0, voice=prefs["voice"], screen="home", error="", jobs={}, title="", details="", directory=None,
-              steps=[], images={}, clips={}, symbols=prefs["symbols"], seed=art.new_seed(), auto=prefs["voice"]=="auto", notice="", choices={},
+              steps=[], images={}, uploads={}, clips={}, symbols=prefs["symbols"], seed=art.new_seed(), auto=prefs["voice"]=="auto", notice="", choices={},
               index=0, revision=uuid4().hex, audio=None)
 
 
@@ -234,6 +235,7 @@ def sync(event):
         ss.resuming = 0
     ss.title, ss.steps = title, updated
     ss.images = {s["id"]: ss.images[s["id"]] for s in updated if s["id"] in ss.images}
+    ss.uploads = {k: entry for k, entry in ss.get("uploads", {}).items() if k in ss.images}
     ss.clips = {k: path for k, path in ss.clips.items() if k in ss.images}
     validate_task(ss.title)
 
@@ -333,20 +335,17 @@ def poll():
 def upload(index, payload):
     step = ss.steps[index]
     validate_step(step["text"])
-    try:
-        if len(payload) > 8_000_000:
-            raise ValueError()
-        image = art.checked(base64.b64decode(payload, validate=True))
-        privacy.inspect_image(image)
-        buf = io.BytesIO()
-        image.save(buf, "JPEG", quality=95)
-    except privacy.UnsafeFrame:
-        raise
-    except (ValueError, OSError, Image.DecompressionBombError):
-        raise ValueError("Выберите корректную картинку PNG или JPEG.") from None
+    raw = reference.read_photo(payload)
+    with Image.open(io.BytesIO(raw)) as src:
+        image = ImageOps.pad(src, (1024, 1024), color="white")
+        checked = reference.jpeg(art.checked(image))
     path = art.CACHE_DIR / (uuid4().hex + ".jpg")
-    atomic_write(path, buf.getvalue())
-    privacy.inspect_file(path)
+    privacy.inspect_image(image)
+    atomic_write(path, checked)
+    digest = privacy.inspect_file(path)
+    # Keep the sanitised view in the session, outside the serialised step.
+    # Never re-detect landmarks on a padded and repeatedly compressed thumbnail.
+    ss.uploads[step["id"]] = (digest, raw)
     step.pop("reviewed", None)
     remove_clip(step)
     step.update(source="upload", retry=False)
@@ -368,8 +367,10 @@ def start_voice():
     ss.voice_id = uuid4().hex
 
 
-def confirm_frames(approved):
+def confirm_frames(approved, *, personal_only=False):
     for item in ss.steps:
+        if personal_only and item.get("source") not in PERSONAL:
+            continue
         path = ss.images.get(item["id"])
         if not path or path == PLACEHOLDER:
             raise ValueError("Сначала добавьте картинки для всех шагов.")
@@ -425,13 +426,28 @@ def snapshot():
     return (ss.title, [label(s) for s in ss.steps])
 
 
-def start_reference(from_home=False):
+def start_reference(from_home=False, *, photo_step=None):
     check_steps()
     if any(needs_review(s) for s in ss.steps if s.get("source") in PERSONAL):
         raise ValueError("Сначала проверьте и сохраните загруженные фото и видео.")
     if not Draft.targets(ss.steps):
         raise ValueError("У каждого шага уже есть личное фото или видео.")
-    ss.draft = Draft(from_home)
+    draft = Draft(from_home, local_only=photo_step is not None)
+    if photo_step is not None:
+        if photo_step.get("source") != "upload" or photo_step.get("clip"):
+            raise ValueError("Выберите своё фото без видео.")
+        if not draft.modes(draft.targets(ss.steps)):
+            raise ValueError("Для этих шагов нет готовых фотографий действий. Добавьте свои фото в редакторе.")
+        photo = ss.images[photo_step["id"]]
+        digest = privacy.inspect_file(photo)
+        if digest != ss.shown.get(photo_step["id"]):
+            raise ValueError("Фото изменилось. Проверьте его ещё раз.")
+        cached, raw = ss.get("uploads", {}).get(photo_step["id"], (None, None))
+        if cached == digest:
+            draft.set_photo(None, pool(), checked_photo=raw)
+        else:
+            draft.set_photo(base64.b64encode(photo.read_bytes()).decode("ascii"), pool())
+    ss.draft = draft
     ss.screen = "reference"
 
 
@@ -548,8 +564,9 @@ def dispatch(event):
         sync(event)
         ss.voice = event.get("voice") if event.get("voice") in ("auto", "button", "off") else ss.voice
         ss.auto = ss.voice == "auto"
-        if action == "ref_start":
-            start_reference()
+        if action in ("ref_start", "ref_from_step"):
+            confirm_frames(event.get("review") is True, personal_only=True)
+            start_reference(photo_step=ss.steps[event["index"]] if action == "ref_from_step" else None)
             return
         if action == "format":
             ss.symbols = event.get("symbols") is True
@@ -724,6 +741,7 @@ def model():
                     if s["id"] in ss.images and ss.images[s["id"]] != PLACEHOLDER}
         out["rows"] = [dict(id=s["id"], text=s["text"], retry=s.get("retry", False),
                             personal=s.get("source") in PERSONAL,
+                            ownPhoto=s.get("source") == "upload" and not s.get("clip"),
                             clip=clips.uri(ss.clips.get(s["id"]), s),
                             image=picture(displayed(s), "review") if s["id"] in ss.images else "",
                             missing=s.get("source") == "placeholder" or ss.images.get(s["id"]) == PLACEHOLDER)

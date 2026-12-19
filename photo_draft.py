@@ -1,12 +1,12 @@
 """Session-local state for one-photo drafts. No file is committed until adult sign-off."""
 import hashlib
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import demo
 import library
 import privacy
-import local_scene
+import room_photo
 import reference
 import series
 from common import failure
@@ -28,6 +28,7 @@ class Draft:
     until: float = 0
     phase: str = "setup"
     consent: bool = False
+    local_only: bool = False
 
     def cancel(self):
         self.consent = False
@@ -39,6 +40,10 @@ class Draft:
     @staticmethod
     def targets(steps):
         return {i: s for i, s in enumerate(steps) if s.get("source") not in PERSONAL and not s.get("clip")}
+
+    def modes(self, eligible):
+        return [mode for mode in reference.options(list(eligible.values()))
+                if mode != "cloud" or not self.local_only]
 
     def set_sheet(self, steps, pool, encoded=None, example=None):
         eligible = self.targets(steps)
@@ -57,13 +62,16 @@ class Draft:
         self.phase = "unpack"
         self.until = time.monotonic() + 45
 
-    def set_photo(self, encoded, pool):
+    def set_photo(self, encoded, pool, *, checked_photo=None):
         self.cancel()
         self.scene = None
         self.mode = ""
         self.errors.clear()
         self.frames.clear()
-        self.jobs["analysis"] = pool.submit(reference.analyse, encoded)
+        if self.local_only and checked_photo is not None:
+            self.jobs["analysis"] = pool.submit(reference.analyse_checked, checked_photo)
+        else:
+            self.jobs["analysis"] = pool.submit(reference.analyse, encoded)
         self.phase = "analysis"
         self.until = time.monotonic() + 30
 
@@ -72,14 +80,26 @@ class Draft:
         if not self.scene or not eligible:
             raise ValueError("Добавьте фото и хотя бы один шаг без личного снимка.")
         mode = self.mode if retry else event.get("mode")
-        if mode not in ("cloud", "colors", "quick") or mode not in reference.options(list(eligible.values())):
+        if mode not in self.modes(eligible):
             raise ValueError("Выберите доступный формат для этих шагов.")
         if mode == "cloud" and event.get("consent") is not True:
             raise ValueError("Подтвердите разрешение на отправку фото в OpenAI.")
         for s in steps:
             validate_step(s["text"])
         if not retry:
-            self.colors = reference.palette(event.get("colors"))
+            colors = reference.palette(event.get("colors"))
+            if mode != "cloud" and "faucet" in event:
+                point = event["faucet"]
+                if point is not None:
+                    if (not isinstance(point, list) or len(point) != 2
+                            or any(type(v) is not int for v in point)
+                            or not (205 <= point[0] <= 819 and 180 <= point[1] <= 660)):
+                        raise ValueError("Кран слишком близко к краю. Снимите его по центру, оставив место для рук.")
+                    point = tuple(point)
+                material = self.scene.material
+                room = replace(material.room, faucet=point)
+                self.scene = replace(self.scene, material=replace(material, room=room))
+            self.colors = colors
             self.mode = mode
             self.frames.clear()
         self.errors.clear()
@@ -147,7 +167,7 @@ class Draft:
                 self.scene = future.result()
                 self.colors = self.scene.colors.copy()
                 if steps:
-                    modes = reference.options(list(self.targets(steps).values()))
+                    modes = self.modes(self.targets(steps))
                     if modes and modes[0] in ("quick", "colors"):
                         self.begin(steps, dict(mode=modes[0], colors=self.colors), pool)
             elif expired:
@@ -185,13 +205,17 @@ class Draft:
 
     def describe(self, steps):
         eligible = self.targets(steps)
-        modes = reference.options(list(eligible.values()))
+        modes = self.modes(eligible)
+        room = self.scene.material.room if self.scene and self.scene.material else None
+        basin = any(reference.card(s) in (room_photo.BASIN | {"rinse"}) for s in eligible.values())
+        show_crop = room and basin and self.phase == "setup" and any(m in modes for m in ("colors", "quick"))
         return dict(phase=self.phase, fromHome=self.from_home, presets=list(demo.QUESTS),
                     targetCount=len(eligible), kept=len(steps)-len(eligible), modes=modes, mode=self.mode,
                     colors=self.colors, found=self.scene.found if self.scene else [],
                     detected=bool(self.scene and self.scene.detected_brush),
                     photo=reference.photo_uri(self.scene.photo) if self.scene and self.phase in ("setup", "review") else "",
-                    bathroom=any(reference.card(s) in local_scene.BATH for s in eligible.values()),
+                    crop=reference.photo_uri(reference.jpeg(room.view)) if show_crop else "",
+                    faucet=room.faucet if show_crop else None,
                     finished=len(self.frames)+len(self.errors), failed=len(self.errors),
                     series=[dict(text=steps[i]["text"], number=i+1, error=self.errors.get(i, ""),
                                  image=reference.photo_uri(self.frames[i]) if i in self.frames else "")
