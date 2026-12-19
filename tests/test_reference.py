@@ -174,8 +174,11 @@ def test_all_steps_same_color_and_commit_only_after_review(scene):
             near = np.abs(hsv[:, :, 0] - ref.hsv_color(COLORS[field])[0]) < 7
             match = near & (hsv[:, :, 1] > 80)
             assert match.sum() > 4000
-            if field == "cup" and ref.card(TEETH[i]) == "rinse":
-                assert match[533:595, :115].sum() > 1500
+            if field == "cup":
+                # The cup stays where it was on the original, even in the
+                # rinse close-up. The old stock cup was on the far left.
+                assert match[500:670, 568:780].sum() > 4000
+                assert match[533:595, :115].sum() < 100
     with pytest.raises(ValueError):
         draft.commit("Почистить зубы", TEETH, {}, {}, False)
     assert library.list_tasks() == [original]
@@ -344,4 +347,81 @@ def test_personal_background_comes_from_reference(scene):
         return np.asarray(Image.open(io.BytesIO(raw)),dtype=np.float32)
     a,b = frame(scene),frame(other)
     assert np.abs(a[:120,:150]-b[:120,:150]).mean() > 8
-    assert np.abs(a[700:,300:650]-b[700:,300:650]).mean() < 8
+    # With a detected sink, the hands move to the real spout and the
+    # actual soap dish, towel and countertop survive below the tile area.
+    assert other.material.room.faucet
+    original = np.asarray(other.material.room.view, dtype=np.float32)
+    for region in (np.s_[365:530, :205], np.s_[360:545, 800:], np.s_[590:740, :190]):
+        # Compare landmarks at player scale, independent of fine towel fibres.
+        def landmark(rgb):
+            return cv2.resize(rgb[region], (32, 32), interpolation=cv2.INTER_AREA)
+        assert np.abs(landmark(b)-landmark(original)).mean() < 4
+
+
+def test_dental_landmarks_survive_every_action(scene):
+    source = np.asarray(scene.material.room.view, dtype=np.float32)
+    original = scene.photo
+    for step in TEETH:
+        raw = ref.render(scene, step, "colors", scene.colors)
+        result = np.asarray(Image.open(io.BytesIO(raw)), dtype=np.float32)
+        # A large portion must be the parent's actual view, including the
+        # position of the tile seams and shadow, even when colours are similar.
+        unchanged = np.abs(result - source).mean(axis=2) < 5
+        assert unchanged.mean() > .40
+        assert unchanged[170:360, :100].mean() > .90
+    assert original == scene.photo
+
+
+def test_adjust_spout_and_keep_user_photo_local(scene, monkeypatch):
+    cloud(monkeypatch)
+    steps = [dict(TEETH[0], source="upload"), TEETH[3]]
+    draft = Draft(False, scene, local_only=True)
+    assert draft.describe(steps)["modes"] == ["colors"]
+    assert draft.describe(steps)["crop"].startswith("data:image/jpeg")
+    event = dict(mode="colors", colors=scene.colors, faucet=[416, 382])
+    with ThreadPoolExecutor(2) as pool:
+        with pytest.raises(ValueError):
+            draft.begin(steps, dict(event, mode="cloud", consent=True), pool)
+        for bad in ([500], False, [True, 450], [0, 800], [500, 680], ["500", 490]):
+            with pytest.raises(ValueError, match="краю"):
+                draft.begin(steps, dict(event, faucet=bad), pool)
+        draft.begin(steps, event, pool)
+        finish(draft, pool)
+    assert draft.scene.material.room.faucet == (416, 382)
+    assert draft.phase == "review" and set(draft.frames) == {1}
+    assert draft.describe(steps)["kept"] == 1
+    assert scene.material.room.faucet is None and not library.LIBRARY.exists()
+
+
+def test_editor_uses_same_clean_photo_without_reencoding(monkeypatch):
+    cloud(monkeypatch)
+    src = (series.ROOT / "sink.png").read_bytes()
+    clean = ref.read_photo(base64.b64encode(src).decode())
+    steps = demo.steps("Помыть руки")
+    steps[0]["source"] = "upload"
+    draft = Draft(False, local_only=True)
+    with ThreadPoolExecutor(2) as pool:
+        draft.set_photo(None, pool, checked_photo=clean)
+        draft.jobs["analysis"].result(timeout=20)
+        draft.poll(pool, steps)
+        finish(draft, pool)
+    assert draft.scene.photo == clean
+    assert draft.phase == "review" and draft.mode == "quick"
+    assert not draft.errors and set(draft.frames) == set(range(1, 6))
+    assert not library.LIBRARY.exists()
+
+
+def test_same_colours_different_room_details(scene):
+    # Mirror only the background for this test. Median wall colour remains
+    # identical and cannot explain any change of the landmarks in the result.
+    from dataclasses import replace
+    room = scene.material.room
+    shifted = replace(room, view=room.view.transpose(Image.Transpose.FLIP_LEFT_RIGHT))
+    second = replace(scene, material=replace(scene.material, room=shifted))
+    for step in demo.steps("Собрать рюкзак"):
+        def render(s):
+            data = ref.render(s, step, "quick", s.colors)
+            return np.asarray(Image.open(io.BytesIO(data)), dtype=np.float32)
+        a, b = render(scene), render(second)
+        assert np.abs(a[:100]-b[:100]).mean() > 8
+        assert np.abs(a[:100]-b[:100, ::-1]).mean() < 3
