@@ -1,0 +1,100 @@
+// Original 200-unit UI glyphs for the local routine library.
+// No uploaded images or network requests are used by this build.
+function routineSymbols(){
+    const ink="#224c50", white="#fff", aqua="#a3dcd6", mint="#56b9ad",
+          gold="#ffcf77", pink="#f4a4a3", water="#77c1eb", sky="#d1e9f9",
+          blue="#799ed4", cream="#fffaf0", wood="#e7ba83", violet="#b6a1dc"
+    const path=(d,fill="none",stroke=ink,width=4)=>`<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`
+    const box=(x,y,w,h,r,color=white)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${color}"/>`
+    const dot=(x,y,r,c=white)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
+    const group=(transform,s)=>`<g transform="${transform}">${s}</g>`
+    const arrow=(x,y,angle=0,length=30)=>group(`translate(${x} ${y}) rotate(${angle})`,
+        path(`M-${length} 0H0M-12 -12L0 0 -12 12`,"none","#187465",7))
+    const drop=(x,y,s=1)=>group(`translate(${x} ${y}) scale(${s})`,path("M0 -16C4 -9 10 -3 10 3A10 10 0 1 1 -10 3C-10 -3 -4 -9 0 -16Z",water))
+    const result={}
+    function put(name,body){
+        result[name]=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="900" height="900" stroke="${ink}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><rect width="200" height="200" fill="#fafbf5" stroke="none"/>${body}</svg>`
+    }
+    const tap=path("M139 155V87Q139 64 116 64H56Q39 64 39 81V95H64V86H108Q116 86 116 94V155Z",aqua)+box(104,151,48,14,5)+box(117,46,20,18,4)+box(93,33,61,15,7,gold)
+    const streams=path("M44 102V144M58 102V136","none",water,6)
+    for(const [suffix,color] of [["",mint],["_blue","#447bda"],["_pink","#f38bb2"]]){
+        const brush=path("M-7 42V5Q-7 -4 2 -4H38Q45 -4 45 2T38 8H6V42Z",color)+box(-11,39,21,100,10,color)+box(10,-24,33,20,3)+path("M21 -24V-14M32 -24V-14")
+        const stick=(x,y,a,scale=1)=>group(`translate(${x} ${y}) rotate(${a}) scale(${scale})`,brush)
+        put("brush"+suffix,stick(78,44,21)+arrow(132,89,270,45))
+        const tube=path("M26 30H105L124 45V60L105 74H26Z",white)+box(124,44,13,17,3)+path("M35 32V72M56 32V72M88 32V72", "none",mint,7)
+        put("paste"+suffix,group("translate(39 -25) rotate(28 26 30)",tube)+box(29,142,135,14,7,color)+box(27,137,78,24,10,color)+box(113,116,42,26,4)+path("M127 117V130M140 117V130")+path("M113 111Q97 96 118 95Q130 94 127 84Q151 104 134 111Z",aqua))
+        const tooth=path("M72 42C31 24 25 69 40 97C54 117 48 157 65 157Q73 157 77 125C80 103 90 103 94 125Q99 157 107 157C124 157 117 115 132 96C151 66 141 24 103 42Q88 48 72 42Z",white)+path("M54 67Q54 56 66 56","none",aqua,6)
+        put("teeth"+suffix,group("translate(-3 -3) scale(.92)",tooth)+stick(104,92,-50,.74)+arrow(163,47,-20,28))
+        put("rinse"+suffix,group("translate(60 -3) scale(.83)",tap)+path("M97 81V127M109 81V130","none",water,6)+box(24,135,104,12,6,color)+box(22,132,57,18,8,color)+box(86,116,35,19,3)+path("M97 117V126M110 117V126")+drop(87,165,.7)+drop(112,168,.7))
+        put("holder"+suffix,stick(77,46,9,.83)+path("M41 95H127L118 160Q117 169 108 169H60Q51 169 50 160Z",gold)+arrow(153,116,90,38))
+    }
+    put("tap",tap+streams+arrow(56,25,-90,23))
+    put("off",tap+arrow(55,48,90,25))
+    const palm=path("M65 169Q39 161 32 140L23 115Q20 100 30 101L45 119V70Q45 58 54 60Q59 61 59 70V98V51Q59 38 67 38Q75 38 75 50V98V59Q75 47 82 47Q90 47 90 59V104V80Q90 70 97 71Q104 71 104 81V139Q102 158 87 169Z","#f1c59b")
+    const palms=group("translate(6 40) scale(.84)",palm)+group("translate(194 40) scale(-.84 .84)",palm)
+    const drops=drop(64,53,.8)+drop(100,36)+drop(137,53,.8)
+    put("wet",palms+drops)
+    put("soap",group("rotate(-21 96 105)",box(39,72,122,73,30,pink)+box(67,94,65,29,14,"#ffd7ce"))+dot(48,59,14,sky)+dot(78,39,9)+dot(155,145,12,sky))
+    put("wash",palms+path("M56 22V90M100 24V102M144 22V90","none",water,7)+dot(64,116,11)+dot(143,117,13)+dot(124,142,8))
+    put("dry",box(24,37,150,16,8,cream)+box(45,31,108,134,11,gold)+path("M46 129H151M46 145H151")+group("translate(62 28) scale(.55)",palm))
+    const backpack=box(79,33,42,33,13,white)+box(45,53,110,120,30,mint)+path("M56 100Q100 64 145 100")+box(65,112,71,45,13,aqua)+path("M66 128H135")+box(83,128,9,15,4,gold)
+    const openBag=path("M43 105Q42 75 100 75T157 105V154Q157 173 140 173H60Q43 173 43 154Z",mint)+path("M44 104C44 76 156 76 156 104S44 132 44 104Z",ink)
+    const pack=item=>openBag+item+path("M44 105Q100 129 156 105V154Q156 173 136 173H64Q44 173 44 154Z",mint)+box(70,131,60,29,8,aqua)+arrow(161,73,90,36)
+    put("bag",openBag+arrow(143,51,0,77))
+    put("zip",backpack+arrow(49,35,180,23))
+    put("book",pack(box(65,26,70,82,5,violet)+path("M78 28V108")+box(89,44,30,14,4)))
+    put("notes",pack(box(67,31,66,81,6,pink)+path("M65 45H74M65 62H74M65 79H74M65 96H74M87 48H117M87 61H117")))
+    put("case",pack(group("rotate(-15 99 69)",box(54,43,87,48,15,gold)+path("M56 62H139")+box(74,61,9,13,4))))
+    const coat=path("M70 46L49 55Q42 57 39 69L21 131L44 141L60 100V165H140V100L156 141L179 131L161 69Q158 57 151 55L130 46Z",gold)+path("M70 46Q67 28 100 28T130 46L100 70Z",blue)+path("M100 70V165M67 127L81 116M133 127L119 116")
+    put("coat",coat)
+    put("coat_zip",box(29,26,111,148,22,gold)+box(76,26,19,148,4,white)+[45,57,69,81,108,120,132,144,156].map(y=>path("M78 "+y+"h14")).join("")+box(69,85,33,22,5,mint)+box(78,95,15,29,6,mint)+arrow(164,54,-90,84))
+    const boot=path("M42 41H107V108L145 121Q161 127 161 145V156H42Z",blue)+box(39,37,72,23,7,sky)+box(38,148,126,16,5,ink)+path("M95 99L116 92M107 118L123 108")
+    put("boots",boot+arrow(146,92,90,46))
+    put("cap",dot(100,39,19,violet)+path("M43 132Q43 52 100 52T157 132Z",violet)+path("M78 128Q78 57 100 52Q122 57 122 128")+box(33,122,134,38,12,"#decbf3"))
+    const mitten=path("M47 140V64C47 21 101 21 101 64V87L116 73C129 62 142 79 132 96L105 140Z",violet)+box(43,133,66,27,6,"#dfd1f7")
+    put("mittens",group("translate(-10 17) scale(.83)",mitten)+group("translate(209 17) scale(-.83 .83)",mitten))
+    const glass=path("M53 45H147L135 155H65Z",sky)+path("M76 64L81 116","none",white,7)
+    const bottle=box(82,27,36,24,5,blue)+path("M85 51V63L69 79Q62 85 62 92V159Q62 167 72 167H128Q138 167 138 159V92Q138 85 131 79L115 63V51Z",sky)+box(62,95,76,45,3,white)+drop(100,118,.9)
+    put("glass",group("translate(7 22) scale(.85)",glass)+path("M28 158H170")+arrow(159,122,90,61))
+    put("water",bottle)
+    put("close",group("translate(7 27) scale(.93)",bottle)+path("M52 58C50 16 151 16 148 58M137 44L148 59 162 43","none","#187465",6))
+    put("lid",box(74,52,52,30,6,blue)+path("M78 102H122V122L147 143V168H53V143L78 122Z",sky)+path("M52 58C50 16 151 16 148 58M40 44L52 59 66 43","none","#187465",6))
+    put("pour",group("translate(-1 5) scale(.7) rotate(114 100 90)",bottle.slice(bottle.indexOf("<path")))+group("translate(75 78) scale(.6)",glass)+path("M97 89Q131 90 133 135","none",water,7))
+    const door=box(50,28,103,145,2,aqua)+path("M53 29L127 49V170L53 173Z",cream)+dot(110,112,6,gold)+path("M109 112H93")
+    const cross=path("M82 54H98V69H113V85H98V100H82V85H67V69H82Z",mint)
+    put("door",door+arrow(165,113,0,23))
+    put("clinic",door+group("translate(9 14) scale(.88)",cross))
+    const wc=box(59,27,82,61,10,white)+path("M51 102Q48 74 100 74T149 102L129 149H71Z",white)+box(68,147,64,22,6)+box(46,83,108,41,20,cream)+box(69,95,62,16,8,sky)
+    put("wc",wc)
+    put("rise",group("translate(-1 37) scale(.78)",wc)+arrow(146,36,-90,85))
+    put("wc_end",box(38,112,116,29,13)+box(45,133,100,28,11)+group("rotate(-43 45 107)",box(40,92,103,20,9,sky))+arrow(150,90,90,43))
+    put("flush",box(29,78,142,83,16,sky)+box(69,98,62,34,16,white)+arrow(100,85,90,53))
+    const chair=box(57,31,86,61,15,wood)+path("M63 90V125M137 90V125M56 133V172M144 133V172","none",ink,9)+box(40,113,120,22,8,gold)
+    put("seat",group("translate(-15 15) scale(.9)",chair)+arrow(151,103,90,66))
+    put("stand",group("translate(-15 15) scale(.9)",chair)+arrow(151,35,-90,69))
+    put("knock",door+path("M110 87L140 72L154 86L163 120L128 137L92 117L87 99Z","#efc49d")+path("M78 66L89 80M67 94L78 96M105 66L105 73"))
+    put("wave",group("translate(35 -2)",palm)+path("M38 54Q22 79 36 103M25 44Q5 77 21 111M150 54Q165 80 152 103M164 44Q185 77 169 111"))
+    const bed=box(32,27,136,150,13,wood)+box(39,38,122,130,6)
+    const pillow=box(55,47,90,45,10,cream)+path("M63 55L69 61M138 83L132 77")
+    const quilt=box(37,97,126,73,8,mint)+box(37,92,126,20,5,aqua)
+    put("sheet",bed+arrow(54,106,180,36)+arrow(146,106,0,36))
+    put("pillow",box(28,92,144,65,15,white)+group("translate(-1 25)",pillow)+arrow(100,58,90,33))
+    put("align",bed+group("translate(0 59)",pillow)+arrow(100,57,270,32))
+    put("pull",bed+pillow+quilt+arrow(99,106,270,44))
+    put("smooth",bed+pillow+quilt+arrow(55,136,180,29)+arrow(145,136,0,29))
+    const bowl=path("M34 109Q38 166 100 166T166 109Z",mint)+box(33,96,134,29,14,gold)+path("M60 109H75M107 108H113M129 108H137")
+    const spoon=box(91,81,18,91,9,blue)+path("M100 91C66 91 73 28 100 28S134 91 100 91Z",white)
+    put("table_seat",box(24,72,152,20,7,wood)+path("M38 93V153M162 93V153","none",ink,8)+group("translate(58 91) scale(.42)",chair)+group("translate(64 11) scale(.36)",bowl))
+    put("spoon",group("rotate(37 100 100)",spoon))
+    put("scoop",bowl+group("rotate(-128 111 101) translate(44 49) scale(.7)",spoon))
+    put("eat",group("rotate(-38 98 104)",spoon+box(82,52,36,23,11,gold))+arrow(140,39,-90,41))
+    put("drink",group("translate(-4 32) rotate(-26 93 90) scale(.8)",glass+path("M61 111H138L134 154H66Z",water))+arrow(153,38,-90,49))
+    put("clear",group("translate(6 -32) scale(.69)",bowl)+path("M26 123H174L154 165H46Z",sky)+box(22,116,156,14,6)+arrow(144,97,90,53))
+    put("pajamas",path("M77 31Q99 57 123 31L146 43L174 99L148 112L128 84V162H72V84L52 112L26 99L54 43Z",blue)+path("M100 44V161M75 140H125")+dot(111,71,4)+dot(111,93,4)+dot(111,115,4))
+    put("light",box(44,32,111,136,15)+box(65,51,70,97,6,cream)+path("M65 104H135V143H65Z",gold)+arrow(100,104,90,37))
+    const moon=path("M112 26C92 83 121 118 176 103A74 74 0 1 1 112 26Z",gold)
+    put("lie",box(30,105,140,49,19,white)+box(25,154,150,11,5,wood)+group("translate(58 18) scale(.41)",moon)+arrow(138,86,90,40))
+    put("cover",bed+pillow+quilt+group("translate(64 41) scale(.34)",moon))
+    put("eyes",moon+path("M152 28V60M136 44H168","none",blue,7))
+    return result
+}

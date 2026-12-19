@@ -94,6 +94,8 @@ def test_brush_series(name, color, model):
 def test_all_local_assets_reviewed_and_index_is_faceless():
     assets = {hashlib.sha256(p.read_bytes()).hexdigest(): p.stem
               for p in (matcher.BASE / "cards").glob("*.jpg")}
+    assets.update({hashlib.sha256(p.read_bytes()).hexdigest(): "symbol_" + p.stem
+                   for p in (matcher.BASE / "symbols").glob("*.jpg")})
     assert assets == privacy.approved()
     for entry in matcher.load_index().values():
         text = entry["image_prompt"].lower()

@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 
+import privacy
 from family import COLORS
 from matcher import BASE, load_index, normalized
 
@@ -60,3 +61,17 @@ def context(step):
     brush = f"All toothbrushes have a {color} handle and white bristles." if color else ""
     context = " ".join(part for part in (place, shared, brush) if part)
     return context + " " if context else ""
+
+
+def symbol_for(photo, step):
+    """Only replace verified stock photos. An upload takes priority over a family preset."""
+    if not photo or step.get("source") == "upload":
+        return None
+    name = privacy.approved().get(privacy.inspect_file(photo))
+    if not name or name.startswith("symbol_"):
+        return None
+    name = name.replace("teeth_model", "teeth")
+    symbol = BASE / "symbols" / (name + ".jpg")
+    if privacy.approved().get(privacy.inspect_file(symbol)) != "symbol_" + name:
+        raise ValueError("Не удалось проверить пиктограмму.")
+    return symbol
