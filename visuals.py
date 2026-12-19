@@ -65,7 +65,7 @@ def context(step):
 
 def symbol_for(photo, step):
     """Only replace verified stock photos. An upload takes priority over a family preset."""
-    if not photo or step.get("source") == "upload":
+    if not photo or step.get("source") in ("upload", "reference"):
         return None
     name = privacy.approved().get(privacy.inspect_file(photo))
     if not name or name.startswith("symbol_"):

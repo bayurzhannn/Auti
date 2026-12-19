@@ -11,7 +11,7 @@ from common import BASE_DIR, failure
 
 VOICE = os.getenv("TTS_VOICE", "ru-RU-DmitryNeural")
 RATE = os.getenv("TTS_RATE", "-10%")
-ENABLED = os.getenv("TTS_ENABLED", "true").lower() == "true"
+ENABLED = os.getenv("TTS_ENABLED", "false").lower() == "true"
 CACHE_DIR = BASE_DIR / "illustrations" / "audio_cache"
 
 

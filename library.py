@@ -1,5 +1,6 @@
 """File library. Stage all pictures before replacing a quest, including reorders."""
 import hashlib
+import io
 import json
 import os
 import re
@@ -69,6 +70,11 @@ def save_task(task: str, steps: list[dict], images=None, directory=None, clips=N
                     raise ValueError("Не все иллюстрации готовы.")
                 for i, image in enumerate(images, 1):
                     out = stage / f"step_{i}.jpg"
+                    if isinstance(image, bytes):
+                        with Image.open(io.BytesIO(image), formats=["JPEG"]) as src:
+                            src.verify()
+                        out.write_bytes(image)
+                        continue
                     with Image.open(image) as src:
                         if src.format == "JPEG":
                             shutil.copyfile(image, out)
