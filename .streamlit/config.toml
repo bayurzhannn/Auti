@@ -1,9 +1,9 @@
 [theme]
 base = "light"
-primaryColor = "#5739cf"
-backgroundColor = "#f9f9ff"
+primaryColor = "#096e63"
+backgroundColor = "#f7f8f5"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#222345"
+textColor = "#173c39"
 
 [client]
 showErrorDetails = "none"
@@ -13,4 +13,5 @@ toolbarMode = "minimal"
 gatherUsageStats = false
 
 [server]
+address = "127.0.0.1"
 enableStaticServing = true

@@ -4,12 +4,16 @@ import io
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from datetime import date
 from uuid import uuid4
 
 import streamlit as st
 from PIL import Image
 
 import demo
+import family
+import privacy
+import visuals
 import generator
 import image_gen as art
 import library
@@ -20,7 +24,7 @@ from matcher import BASE, PLACEHOLDER, load_index, normalized, saved_picture
 from validation import validate_step, validate_task
 
 STATIC = BASE_DIR / "static"
-st.set_page_config(page_title="NeuroStep", layout="wide", page_icon=str(STATIC / "star.svg"))
+st.set_page_config(page_title="NeuroStep", layout="wide", page_icon=str(STATIC / "mark.svg"))
 
 
 def asset(name):
@@ -41,7 +45,8 @@ def pool():
 @st.cache_data(max_entries=120, show_spinner=False)
 def encode(path, stamp, small):
     with Image.open(path) as im:
-        im.thumbnail((380, 380) if small else (1024, 1024))
+        side = 380 if small is True else (640 if small == "review" else 1024)
+        im.thumbnail((side, side))
         buf = io.BytesIO()
         im.convert("RGB").save(buf, "JPEG", quality=92)
         return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -49,6 +54,7 @@ def encode(path, stamp, small):
 
 def picture(path, small=False):
     try:
+        privacy.inspect_file(path)
         return encode(path, path.stat().st_mtime_ns, small)
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
         failure("read picture", exc)
@@ -58,8 +64,14 @@ def picture(path, small=False):
 def home():
     for future in ss.get("jobs", {}).values():
         future.cancel()
-    ss.update(screen="home", error="", jobs={}, title="", details="", directory=None,
-              steps=[], images={}, seed=art.new_seed(), auto=True, notice="", choices={},
+    try:
+        prefs = family.read()["settings"]
+    except OSError as exc:
+        failure("settings", exc)
+        prefs = family.DEFAULTS.copy()
+    ss.update(uid="", tab="home", prefs=prefs, color=prefs["color"], model_teeth=prefs["model"],
+              room="", paused="", resuming=0, voice=prefs["voice"], screen="home", error="", jobs={}, title="", details="", directory=None,
+              steps=[], images={}, seed=art.new_seed(), auto=prefs["voice"]=="auto", notice="", choices={},
               index=0, revision=uuid4().hex, audio=None)
 
 
@@ -68,45 +80,85 @@ def row(step):
 
 
 def label(step):
-    return {k: step[k] for k in ("text", "tags", "image_prompt", "seed", "source") if k in step}
+    return {k: step[k] for k in ("text", "tags", "image_prompt", "seed", "source", "color", "model", "room", "setting", "reviewed") if k in step}
+
+
+def set_brush(color, model):
+    if color not in family.COLORS:
+        raise ValueError("Выберите цвет щётки.")
+    ss.color, ss.model_teeth = color, bool(model)
+    for step in ss.steps:
+        if step.get("source") != "upload":
+            path = visuals.adapt(step, color, ss.model_teeth)
+            if path:
+                ss.images[step["id"]] = path
 
 
 def open_quest(choice):
+    tab = ss.tab
     home()
+    ss.tab = tab
+    ss.uid = family.key(choice)
     if isinstance(choice, Path):
         ss.directory = choice
         ss.title, items = library.load_task(choice)
     else:
         ss.title, items = choice, demo.steps(choice)
     ss.steps = [row(s) for s in items]
+    ss.room = items[0].get("room", "")
     if isinstance(items[0].get("seed"), int):
         ss.seed = items[0]["seed"]
+    for step in items:
+        if step.get("color") in family.COLORS:
+            ss.color = step["color"]
+            ss.model_teeth = bool(step.get("model"))
+            break
     for n, step in enumerate(ss.steps, 1):
         file = choice / f"step_{n}.jpg" if ss.directory else BASE / load_index()[demo.QUESTS[choice][n-1]]["file"]
         try:
-            if ss.directory and step.get("source") != "upload":
+            if ss.directory:
                 file = saved_picture(file)
-            with Image.open(file) as source:
-                source.verify()
+            digest = privacy.inspect_file(file)
+            if digest in privacy.approved() and step.get("source") != "upload":
+                sample = load_index().get(file.stem)
+                if sample:
+                    step["image_prompt"] = sample["image_prompt"]
+                file = visuals.adapt(step, ss.color, ss.model_teeth) or file
             ss.images[step["id"]] = file
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+            failure("stored card", exc)
             fallback = art.local(step, ss.seed)
             ss.images[step["id"]] = fallback.path
             step["source"] = fallback.source
-            ss.notice = "В старом квесте нет части картинок. Проверьте местные замены."
+            ss.notice = "Некоторые кадры скрыты или недоступны. Проверьте замены перед началом."
+    pos = family.read()["resume"].get(ss.uid, 0)
+    ss.resuming = pos if isinstance(pos, int) and 0 < pos < len(items) else 0
+    if ss.notice and ss.directory:
+        # Keep every original file if a stored image had to be hidden or replaced.
+        ss.directory = None
+        ss.uid = ""
+        ss.title = ss.title[:72] + " (копия)"
+        ss.notice += " Сохранение создаст отдельную копию."
     ss.screen = "preview"
+    ss.original = None if ss.notice else snapshot()
 
 
 def create(event):
     ss.title, ss.details = event["title"].strip(), event["details"].strip()
     validate_task(ss.title, ss.details)
     example = demo.find(ss.title)
-    if example and not ss.details and not generator.available():
+    ss.room = event.get("room", "")
+    color = visuals.brush_color(ss.details)
+    if example and not generator.available() and (not ss.details or
+            (color and example == "Почистить зубы")):
         open_quest(example)
+        if color:
+            set_brush(color, ss.model_teeth)
+            ss.notice = "Выбрана готовая серия в мятной ванной. Другие детали можно заменить своими фото."
     elif not generator.available():
         raise ValueError("Для произвольных задач добавьте ключ ИИ в .env. Без ключа выберите готовую задачу без деталей или составьте шаги вручную.")
     else:
-        ss.jobs = {"plan": pool().submit(generator.split_task, ss.title, ss.details)}
+        ss.jobs = {"plan": pool().submit(generator.split_task, ss.title, ss.details, ss.room)}
         ss.screen = "loading"
         ss.deadline = time.monotonic() + 22
 
@@ -121,13 +173,24 @@ def sync(event):
     for entry in inputs:
         step = old.pop(entry["id"], None)
         text = entry["text"].strip()
+        if step and step["text"] != text and step.get("source") == "upload":
+            step.update(text=text, tags=text.split())
+            step.pop("image_prompt", None)
+            ss.resuming = 0
         if not step or step["text"] != text:
-            step = row({"text": text, "tags": text.split()})
+            step = row({"text": text, "tags": text.split(), "room": ss.room})
+            if old_setting := next((s.get("setting") for s in ss.steps if s.get("setting")), None):
+                step["setting"] = old_setting
+            if visuals.dental_id(step):
+                visuals.adapt(step, ss.color, ss.model_teeth)
             for sample in load_index().values():
                 if normalized(sample["text"]) == normalized(text):
-                    step.update({k: sample[k] for k in ("tags", "image_prompt")})
+                    if not visuals.dental_id(step):
+                        step.update({k: sample[k] for k in ("tags", "image_prompt")})
                     break
         updated.append(step)
+    if [s["id"] for s in updated] != [s["id"] for s in ss.steps]:
+        ss.resuming = 0
     ss.title, ss.steps = title, updated
     ss.images = {s["id"]: ss.images[s["id"]] for s in updated if s["id"] in ss.images}
     validate_task(ss.title)
@@ -166,7 +229,14 @@ def poll():
         if not job.done():
             job.cancel()
             raise ValueError("ИИ не ответил вовремя. Попробуйте ещё раз.")
-        ss.steps = [row(item) for item in job.result()]
+        ss.steps = [row(dict(item, room=ss.room)) for item in job.result()]
+        ss.color = visuals.brush_color(ss.details) or ss.color
+        for step in ss.steps:
+            if visuals.dental_id(step):
+                # Custom scenes retain the room and object description supplied by the family.
+                if ss.details and not visuals.brush_color(ss.details):
+                    continue
+                visuals.adapt(step, ss.color, ss.model_teeth)
         ss.screen = "preview"
         return
     for step in ss.steps:
@@ -190,6 +260,7 @@ def poll():
             step["retry"] = True
             ss.notice = "Новой картинки нет. Сохранили прежнюю. Проверьте ключи или выберите свой файл."
             continue
+        step.pop("reviewed", None)
         ss.images[key] = result.path
         step.update(seed=result.seed, source=result.source)
         if result.prompt:
@@ -205,12 +276,17 @@ def upload(index, payload):
         if len(payload) > 8_000_000:
             raise ValueError()
         image = art.checked(base64.b64decode(payload, validate=True))
+        privacy.inspect_image(image)
         buf = io.BytesIO()
         image.save(buf, "JPEG", quality=95)
+    except privacy.UnsafeFrame:
+        raise
     except (ValueError, OSError, Image.DecompressionBombError):
         raise ValueError("Выберите корректную картинку PNG или JPEG.") from None
     path = art.CACHE_DIR / (uuid4().hex + ".jpg")
     atomic_write(path, buf.getvalue())
+    privacy.inspect_file(path)
+    step.pop("reviewed", None)
     step.update(source="upload", retry=False)
     ss.images[step["id"]] = path
     ss.notice = ""
@@ -230,23 +306,48 @@ def start_voice():
     ss.voice_id = uuid4().hex
 
 
-def save(play):
+def confirm_frames(approved):
+    for item in ss.steps:
+        path = ss.images.get(item["id"])
+        if not path or path == PLACEHOLDER:
+            raise ValueError("Сначала добавьте картинки для всех шагов.")
+        if privacy.review_needed(path, item):
+            if not approved:
+                raise ValueError("Проверьте, что на всех кадрах нет лиц, и подтвердите просмотр.")
+            digest = privacy.inspect_file(path)
+            if ss.shown.get(item["id"]) != digest:
+                raise ValueError("Кадр изменился. Проверьте картинки заново.")
+            item["reviewed"] = digest
+
+
+def progress(action, value=None):
+    try:
+        family.change(action, ss.uid, value)
+    except (ValueError, OSError) as exc:
+        failure("progress", exc)
+
+
+def save(play, event):
     check_steps()
     if any(step["id"] not in ss.images for step in ss.steps):
         prepare()
         return
-    if any(s.get("source") == "placeholder" or ss.images[s["id"]] == PLACEHOLDER for s in ss.steps):
-        raise ValueError("Замените пустые карточки перед показом ребёнку.")
+    confirm_frames(event.get("review") is True)
     files = [ss.images[s["id"]] for s in ss.steps]
     if not ss.directory or ss.original != snapshot():
         ss.directory = library.save_task(ss.title, [label(s) for s in ss.steps], files, ss.directory)
         ss.images = {s["id"]: ss.directory / f"step_{n}.jpg" for n, s in enumerate(ss.steps, 1)}
         ss.original = snapshot()
+        current = family.key(ss.directory)
+        if ss.uid and current != ss.uid:
+            progress("migrate", current)
+        ss.uid = current
     ss.notice = "Квест сохранён." if not play else ""
     if play:
-        ss.index = 0
+        ss.index = ss.resuming if event.get("resume") else 0
         ss.audio = None
         ss.screen = "player"
+        progress("resume", ss.index)
         if ss.auto:
             start_voice()
 
@@ -259,6 +360,7 @@ def dispatch(event):
     action = event["action"]
     if action == "home":
         home()
+        ss.tab = event.get("tab", "home")
         return
     if action == "tick":
         if ss.screen == "loading":
@@ -266,13 +368,34 @@ def dispatch(event):
         return
     ss.error = ""
     if ss.screen == "home":
+        ss.tab = event.get("tab", "home")
+        uid = event.get("choice")
         if action == "new":
             ss.screen = "create"
         elif action == "open":
-            open_quest(ss.choices[event["choice"]])
-            ss.original = None if ss.notice else snapshot()
+            open_quest(ss.choices[uid])
+        elif action == "settings":
+            ss.prefs = family.change("settings", value=event["prefs"])["settings"]
+            ss.auto = ss.prefs["voice"] == "auto"
+            ss.voice = ss.prefs["voice"]
+            ss.color, ss.model_teeth = ss.prefs["color"], ss.prefs["model"]
+        elif action == "support" and uid in ss.choices:
+            family.change("support", uid, event["support"])
+        elif action == "day_pdf":
+            selection = [ss.covers[k] for k in family.read()["plan"] if k in ss.covers]
+            if not selection or any(file == PLACEHOLDER or privacy.review_needed(file, item)
+                                    for _, file, item in selection):
+                raise ValueError("Проверьте и сохраните обложки всех дел перед печатью.")
+            pdf = schedule_pdf("Мой день", [s[0] for s in selection], [s[1] for s in selection])
+            ss.download = base64.b64encode(pdf).decode()
+        elif action == "plan":
+            family.change("plan", value=[k for k in event["plan"] if k in ss.choices])
+        elif action == "star" and uid in ss.choices:
+            family.change("star", uid)
+
     elif ss.screen == "create":
         if action == "manual":
+            ss.room = event.get("room", "")
             ss.title = event["title"].strip()
             validate_task(ss.title)
             ss.steps = [row(dict(text="", tags=[])) for _ in range(5)]
@@ -283,10 +406,15 @@ def dispatch(event):
         ss.notice = ""
         if action == "delete" and ss.directory:
             library.delete_task(ss.directory)
+            progress("remove")
             home()
             return
         sync(event)
-        ss.auto = bool(event["auto"])
+        ss.voice = event.get("voice") if event.get("voice") in ("auto", "button", "off") else ss.voice
+        ss.auto = ss.voice == "auto"
+        if action == "brush":
+            set_brush(event["color"], event["model"])
+            return
         if action == "redraw":
             prepare(event["index"])
         elif action == "upload":
@@ -295,29 +423,47 @@ def dispatch(event):
             prepare()
         elif action == "print":
             check_steps()
+            confirm_frames(event.get("review") is True)
             ss.download = base64.b64encode(schedule_pdf(ss.title, [s["text"] for s in ss.steps],
                                                           [ss.images[s["id"]] for s in ss.steps])).decode()
         elif action in ("save", "play"):
-            save(action == "play")
+            save(action == "play", event)
     elif ss.screen == "player":
         if action == "edit":
+            ss.resuming = ss.index
+            ss.paused = ""
             ss.screen = "preview"
-        elif action == "voice":
+        elif action in ("help", "pause"):
+            ss.paused = action
+            ss.audio = None
+            if action == "help":
+                progress("help")
+                record(f"help_{ss.index + 1}")
+        elif action == "continue":
+            ss.paused = ""
+        elif ss.paused:
+            return
+        elif action == "voice" and ss.voice != "off":
             start_voice()
         elif action in ("next", "previous"):
             if event["index"] != ss.index:
                 return
             if action == "previous":
                 record(f"back_{ss.index + 1}")
+                progress("back")
             ss.index = max(0, ss.index + (1 if action == "next" else -1))
             ss.audio = None
+            if ss.index < len(ss.steps):
+                progress("resume", ss.index)
             if ss.index == len(ss.steps):
+                progress("complete")
                 record("complete")
                 ss.screen = "finale"
             elif ss.auto:
                 start_voice()
     elif ss.screen == "finale" and action == "again":
         ss.index = 0
+        progress("restart")
         ss.audio = None
         ss.screen = "player"
         if ss.auto:
@@ -328,10 +474,11 @@ def handle():
     try:
         event = ss.neuro.action
         if event and event.get("revision") == ss.revision:
+            ss.revision = uuid4().hex
             dispatch(event)
     except (ValueError, RuntimeError) as exc:
         failure("input", exc)
-        ss.error = str(exc) if type(exc) in (ValueError, RuntimeError) else "Проверьте введённые данные."
+        ss.error = str(exc) if type(exc) in (ValueError, RuntimeError, privacy.UnsafeFrame) else "Проверьте введённые данные."
     except Exception as exc:
         failure("event", exc)
         ss.error = "Не удалось выполнить действие. Проверьте файлы и повторите попытку."
@@ -342,23 +489,38 @@ def handle():
 
 def cards():
     ss.choices = {}
+    ss.covers = {}
     result = []
+    saved_names = set()
     for choice in [*library.list_tasks(), *demo.QUESTS]:
         saved = isinstance(choice, Path)
         try:
             if saved:
                 name, items = library.load_task(choice)
-                first = choice / "step_1.jpg"
-                if items[0].get("source") != "upload":
-                    first = saved_picture(first)
+                saved_names.add(name)
+                first = saved_picture(choice / "step_1.jpg")
                 if not first.is_file():
                     first = art.local(items[0], ss.seed).path
             else:
                 name, items = choice, demo.steps(choice)
                 first = BASE / load_index()[demo.QUESTS[name][0]]["file"]
-            id = str(len(result))
-            ss.choices[id] = choice
-            result.append(dict(id=id, title=name, count=len(items), saved=saved, image=picture(first, True)))
+            if (visuals.dental_id(items[0]) == "brush" and items[0].get("source") != "upload"
+                    and first.is_file() and first.parent == BASE / "cards"):
+                color = items[0].get("color", ss.prefs["color"])
+                if color in family.COLORS:
+                    first = visuals.dental_file("brush", color, False)
+            if saved:
+                try:
+                    if privacy.review_needed(first, items[0]):
+                        first = PLACEHOLDER
+                except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+                    first = PLACEHOLDER
+            uid = family.key(choice)
+            ss.choices[uid] = choice
+            ss.covers[uid] = (name, first, items[0])
+            result.append(dict(id=uid, title=name, count=len(items), saved=saved,
+                               keywords=" ".join(s["text"] for s in items),
+                               duplicate=not saved and name in saved_names, image=picture(first, True)))
         except (OSError, ValueError, TypeError, KeyError) as exc:
             failure("library entry", exc)
             ss.error = "Один из квестов повреждён. Остальные можно открыть."
@@ -367,17 +529,29 @@ def cards():
 
 def model():
     out = dict(screen=ss.screen, title=ss.title, details=ss.details, notice=ss.notice,
-               revision=ss.revision, auto=ss.auto, enabled=tts.ENABLED, online=generator.available())
+               revision=ss.revision, auto=ss.auto, enabled=tts.ENABLED, online=generator.available(),
+               prefs=ss.prefs, room=ss.room, voiceMode=ss.voice, tab=ss.tab, uid=ss.uid)
     if ss.screen == "home":
-        out["cards"] = cards()
+        data = family.read()
+        ss.prefs = out["prefs"] = data["settings"]
+        out["pdf"] = ss.pop("download", None)
+        out.update(cards=cards(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
+                   today=date.today().isoformat(), **family.summary(data))
     elif ss.screen == "loading":
         out.update(planning="plan" in ss.jobs, pending=len(ss.jobs), total=len(ss.steps))
     elif ss.screen == "preview":
+        ss.shown = {s["id"]: privacy.inspect_file(ss.images[s["id"]]) for s in ss.steps
+                    if s["id"] in ss.images and ss.images[s["id"]] != PLACEHOLDER}
         out["rows"] = [dict(id=s["id"], text=s["text"], retry=s.get("retry", False),
-                            image=picture(ss.images[s["id"]], True) if s["id"] in ss.images else "",
+                            personal=s.get("source") == "upload",
+                            image=picture(ss.images[s["id"]], "review") if s["id"] in ss.images else "",
                             missing=s.get("source") == "placeholder" or ss.images.get(s["id"]) == PLACEHOLDER)
                        for s in ss.steps]
         out["saved"] = bool(ss.directory)
+        out.update(color=ss.color, dental=any(visuals.dental_id(s) for s in ss.steps),
+                   modelTeeth=ss.model_teeth, resuming=ss.resuming,
+                   review=any(privacy.review_needed(ss.images[s["id"]], s)
+                              for s in ss.steps if s["id"] in ss.images and ss.images[s["id"]] != PLACEHOLDER))
         out["pdf"] = ss.pop("download", None)
         try:
             out["stats"] = library.stats(ss.directory) if ss.directory else {}
@@ -387,7 +561,9 @@ def model():
             out["notice"] = "Статистика недоступна. Можно продолжить без неё."
     elif ss.screen == "player":
         step = ss.steps[ss.index]
-        out.update(index=ss.index, total=len(ss.steps), text=step["text"],
+        confirm_frames(False)
+        out.update(index=ss.index, total=len(ss.steps), text=step["text"], paused=ss.paused,
+                   after=ss.steps[ss.index+1]["text"] if ss.index+1 < len(ss.steps) else "",
                    image=picture(ss.images[step["id"]]), voice=ss.get("voice_id"))
         if ss.audio:
             if not ss.audio.done():
@@ -402,7 +578,7 @@ def model():
     return dict(out, error=ss.error)
 
 
-if "revision" not in ss:
+if "revision" not in ss or "prefs" not in ss:
     home()
 try:
     state = model()

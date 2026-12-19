@@ -7,8 +7,8 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from common import BASE_DIR
 
 FONT = BASE_DIR / "static" / "Nunito.ttf"
-INK = "#252549"
-BRAND = "#593bd3"
+INK = "#183d3a"
+BRAND = "#086d60"
 
 
 def centered(draw, box, text, size, color=INK):
@@ -31,7 +31,7 @@ def schedule_pdf(title, captions, pictures):
         height = 1472 // ceil(min(len(captions) - start, 8) / 2)
         for i, text in enumerate(captions[start:start+8]):
             x, y = 68 + i % 2 * 564, 145 + i // 2 * height
-            draw.rounded_rectangle((x, y, x+540, y+height-22), 24, outline="#b5b1d6", width=3)
+            draw.rounded_rectangle((x, y, x+540, y+height-22), 24, outline="#9ac7b9", width=3)
             draw.ellipse((x+20, y+20, x+82, y+82), BRAND)
             centered(draw, (x+51, y+51, 54), str(start+i+1), 36, "white")
             draw.rounded_rectangle((x+470, y+25, x+515, y+70), 8, outline=INK, width=3)

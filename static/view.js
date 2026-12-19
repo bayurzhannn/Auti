@@ -18,33 +18,130 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const ic = key => `<svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="${icons[key]}"/></svg>`
     const btn = (action, text, cls="", attr="") =>
         `<button type="button" class="${cls}" data-action="${action}" ${attr}>${text}</button>`
-    const back = btn("home", ic("back")+"На главную","quiet")
-    const logo = `<div class="logo"><img src="app/static/star.svg" alt="">Neuro<span>Step</span></div>`
-    const parent = `<span class="parent">${ic("person")}Родителю</span>`
-    const top = `<header>${d.screen==="home"?logo:back}${parent}</header>`
-    const errors = `<div role="alert" class="error" ${d.error?"":"hidden"}>${esc(d.error)}</div>`
-    const title = `<label>Название квеста<input id="title" maxlength="80" value="${esc(d.title)}" placeholder="Например, убрать игрушки"></label>`
-    const count = n => `${n} ${n===1?"шаг":n<5?"шага":"шагов"}`
-    const newBtn = btn("new",ic("plus")+"Создать квест","primary")
-    const chips = ["Почистить зубы","Помыть руки","Собрать рюкзак","Одеться","Поход к врачу"]
+    Object.assign(icons,{
+        books:"M3 4h5v16H3zM8 4h5v16H8zM14 5l4-1 4 15-4 1zM3 15h10",
+        day:"M3 6q0-1 2-1h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2zM7 3v4M17 3v4M3 10h18M8 15l3 3 5-5",
+        chart:"M4 20V11h3v9zM11 20V4h3v16zM18 20V8h3v12z",
+        heart:"M12 21C7 17 2 13 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 5-5 9-10 13z",
+        settings:"M4 7h4M12 7h8M4 17h9M17 17h3M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+        search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+        go:"M13 5l7 7-7 7M4 12h16", close:"M6 6l12 12M6 18L18 6",
+        pause:"M7 5v14M17 5v14",help:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3Q12 12 12 14M12 17v.2",
+        sun:"M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1",
+        shield:"M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5"
+    })
+    const attr=(label)=>`aria-label="${label}" title="${label}"`
+    const iconBtn=(action,key,label,disabled=false)=>btn(action,ic(key),"symbol",`${attr(label)} ${disabled?"disabled":""}`)
+    const back=btn("home",ic("back")+"Назад","quiet")
+    const logo=`<div class="logo"><img src="app/static/mark.svg" alt="">Neuro<span>Step</span></div>`
+    const top=`<header class="back">${back}${logo}<span class="parent">${ic("person")}Родителю</span></header>`
+    const errors=`<div role="alert" class="error" ${d.error?"":"hidden"}>${esc(d.error)}</div>`
+    const title=`<label>Название квеста<input id="title" maxlength="80" value="${esc(d.title)}" placeholder="Например, убрать игрушки"></label>`
+    const count=n=>`${n} ${n===1?"шаг":n<5?"шага":"шагов"}`
+    const newBtn=btn("new",ic("plus")+"Создать квест","primary")
+    const chips=["Почистить зубы","Помыть руки","Собрать рюкзак","Одеться","Поход к врачу"]
+    const prefs=d.prefs||{}
+    const rows=(d.rows||[]).map(r=>({...r}))
+    const tabs={home:["books","Библиотека"],day:["day","Мой день"],progress:["chart","Прогресс"]}
+    const tab=tabs[d.tab]?d.tab:"home"
+    const cards=d.cards||[]
+    const cardById=id=>cards.find(c=>c.id===id)
+    const plan=(d.plan||[]).map(cardById).filter(Boolean)
+    const remaining=plan.filter(c=>!d.done.includes(c.id))
+    const choices=(items,val)=>Object.entries(items).map(([id,label])=>
+        `<option value="${esc(id)}" ${val===id?"selected":""}>${esc(label)}</option>`).join("")
+    const voice=value=>`<label>Озвучка шагов<select id="voice">${choices({button:"По кнопке",off:"Без звука",auto:"Автоматически"},value)}</select></label>`
+    const toggle=(id,label,on)=>`<label class="toggle"><input id="${id}" type="checkbox" ${on?"checked":""}>${label}</label>`
+    function brush(color,model){
+        return `<fieldset><legend>Цвет щётки</legend><div class="palette">${Object.entries({mint:"Мятная",blue:"Синяя",pink:"Розовая"}).map(([id,name])=>
+            `<label><input type="radio" name="color" value="${id}" ${color===id?"checked":""}><span><i class="${id}"></i>${name}</span></label>`).join("")}</div></fieldset>
+            ${toggle("model","Показать чистку на макете зубов",model)}`
+    }
+    function settings(){
+        return `<dialog class="settings"><div class="line"><h2>Настройки семьи</h2>${iconBtn("cancel","close","Закрыть")}</div>
+            <p>Для всех квестов на этом компьютере.</p>${voice(prefs.voice)}
+            ${toggle("calm","Без анимации",prefs.calm)}${toggle("large","Крупный текст в плеере",prefs.large)}
+            ${toggle("after","Показать следующий шаг текстом",prefs.next)}
+            <h3>Для новых квестов о чистке зубов</h3>${brush(prefs.color,prefs.model)}
+            <p class="note">Кадры без лиц включены всегда. Свои фотографии проверьте перед показом ребёнку.</p>
+            ${btn("settings","Сохранить настройки","primary fill")}</dialog>`
+    }
     function home(){
-        const card = c=>btn("open",`<span class="art"><img alt="" src="${c.image}"></span>
-            <span class="desc"><span><strong>${esc(c.title)}</strong>
-            <small>${ic("stack")}${count(c.count)}</small></span><i>${ic("right")}</i></span>`,
-            "quest",`data-choice="${c.id}"`)
-        const saved = d.cards.filter(c=>c.saved)
-        return `${top}<section class="hero"><div><h1>Самостоятельность<br><em>шаг за шагом</em></h1>
-            <p>Превратите повседневные дела в понятные<br class="wide"> квесты с картинками и озвучкой.</p>
-            ${newBtn}</div><img alt="" class="hero-img" src="app/static/hero.png"></section>${errors}
-            ${saved.length?`<h2>Мои квесты</h2><div class="grid">${saved.map(card).join("")}</div>`:""}
-            <h2>Готовые квесты</h2><div class="grid">${d.cards.filter(c=>!c.saved).map(card).join("")}
-            ${btn("new",ic("plus")+"Создать новый квест","new-card")}</div>`
+        return `<header class="mast">${logo}<nav>${Object.entries(tabs).map(([id,[icon,text]])=>
+            btn("home",ic(icon)+text,id===tab?"active":"",`data-tab="${id}" ${id===tab?'aria-current="page"':""}`)).join("")}</nav>
+            <div class="tools">${iconBtn("options","settings","Настройки семьи")}${newBtn}</div></header>${errors}
+            ${{home:library,day,progress}[tab]()}${settings()}`
+    }
+    const filters={all:"Все",star:"Избранное",own:"Мои",ready:"Готовые"}
+    function library(){
+        return `<section class="hero"><div><h1>Самостоятельность<br><em>шаг за шагом</em></h1>
+            <p>Знакомые дела в картинках. Один шаг за раз,<br class="wide"> в удобном для ребёнка темпе.</p>
+            ${btn("home",(plan.length?"Открыть мой день":"Собрать мой день")+ic("go"),"primary",'data-tab="day"')}</div></section>
+            <div class="catalog"><h2>Квесты</h2><div class="filters">${Object.entries(filters).map(([key,text])=>
+                btn("filter",(key==="star"?ic("heart"):"")+text,"",`data-filter="${key}"`)).join("")}</div>
+            <label class="search">${ic("search")}<input type="search" aria-label="Найти квест" placeholder="Найти квест" value="${esc(root.term)}"></label></div>
+            <div class="grid"></div>`
+    }
+    function updateGrid(){
+        const filter=root.filter||"all"
+        for(const b of root.querySelectorAll("[data-filter]"))b.setAttribute("aria-pressed",b.dataset.filter===filter)
+        const term=(root.term||"").trim().toLowerCase().replaceAll("ё","е")
+        const filtered=cards.filter(c=>({all:!c.duplicate,star:d.stars.includes(c.id),own:c.saved,ready:!c.saved})[filter]
+            &&(c.title+" "+c.keywords).toLowerCase().replaceAll("ё","е").includes(term))
+        const message=term?"По этому запросу квестов нет.":filter==="star"?"Нажмите на сердечко рядом с любимым квестом.":"Здесь появятся ваши сохранённые квесты."
+        q(".grid").innerHTML=filtered.map(c=>{
+            const star=d.stars.includes(c.id), pos=d.resume[c.id]
+            return `<div class="tile">${btn("open",`<span class="art"><img alt="" src="${c.image}">${pos?`<b>Продолжить с шага ${pos+1}</b>`:""}</span>
+                <span class="desc"><span><strong>${esc(c.title)}</strong><small>${ic("stack")}${count(c.count)}${c.saved?" · Мой квест":""}</small></span>
+                <i>${ic("right")}</i></span>`,"quest",`data-choice="${esc(c.id)}"`)}
+                ${btn("star",ic("heart"),"heart",`aria-pressed="${star}" data-choice="${esc(c.id)}" ${attr(star?"Убрать из избранного":"В избранное")}`)}</div>`
+        }).join("")+(!filtered.length?`<p class="empty">${message}</p>`:"")+
+            (term||filter==="star"?"":btn("new",ic("plus")+"Создать новый квест","new-card"))
+    }
+    function day(){
+        const list=cards.filter(c=>!plan.includes(c)&&!c.duplicate)
+        return `<section class="page"><div class="line"><h1>Мой день</h1>
+            <span class="badge">${ic("check")}Сегодня ${plan.length-remaining.length} из ${plan.length}</span></div>
+            <p>Соберите привычный порядок дел. Завтра отметки сбросятся, а план останется.</p>
+            <div class="split"><div class="paper schedule">
+            ${plan.length?btn("day_pdf",ic("print")+"Распечатать план","link printPlan"):""}
+            ${plan.length?plan.map((c,i)=>`<div class="task ${d.done.includes(c.id)?"done":""}" data-index="${i}">
+                ${btn("open",`<b>${d.done.includes(c.id)?ic("check"):i+1}</b><img alt="" src="${c.image}"><span>${esc(c.title)}
+                <small>${d.done.includes(c.id)?"Готово":d.resume[c.id]?"Продолжить с шага "+(1+d.resume[c.id]):count(c.count)}</small></span>`,"go",`data-choice="${esc(c.id)}"`)}
+                <div class="sort">${iconBtn("earlier","up","Выше",!i)}${iconBtn("later","down","Ниже",i===plan.length-1)}${iconBtn("drop","close","Убрать из плана")}</div></div>`).join("")
+                :`<div class="start"><i>${ic("sun")}</i><h2>Начнём с утра</h2><p>Заправить кровать, помыть руки, позавтракать и почистить зубы.</p>${btn("morning",ic("plus")+"Добавить утренние дела","primary")}</div>`}
+            ${plan.length?(remaining.length?btn("open",ic("play")+"Открыть следующий квест","primary fill",`data-choice="${esc(remaining[0].id)}"`):`<p class="notice">Все дела на сегодня выполнены!</p>`):""}</div>
+            <aside class="paper"><h2>Добавить в план</h2>${list.length?list.map(c=>btn("append",`<img alt="" src="${c.image}">${esc(c.title)}${ic("plus")}`,"pick",`data-choice="${esc(c.id)}"`)).join(""):"<p>Все квесты уже в плане.</p>"}</aside></div></section>`
+    }
+    function observations(){
+        const completed=d.done.map(cardById).filter(Boolean)
+        if(!completed.length)return ""
+        return `<div class="paper observations"><h2>Как прошли дела сегодня?</h2>
+            <p>По желанию отметьте, какая поддержка понадобилась. На каждый квест сохраняется одна отметка за день.</p>
+            ${completed.map(c=>`<label>${esc(c.title)}
+                <select data-observation="${esc(c.id)}">${choices({"":"Без отметки",alone:"Самостоятельно",hint:"С подсказкой",together:"Вместе со взрослым"},d.notes[c.id])}</select></label>`).join("")}</div>`
+    }
+    function progress(){
+        const numbers=Object.entries(d.records).filter(([id])=>cardById(id))
+        const total=d.days.reduce((n,t)=>n+t.total,0)
+        const max=Math.max(1,...d.days.map(t=>t.total))
+        return `<section class="page"><h1>Прогресс</h1><p>Последние 7 дней на этом устройстве. Каждое завершение учитывается отдельно.</p>
+            <div class="split"><div class="paper"><h2>Завершено квестов · ${total}</h2><div class="chart">
+            ${d.days.map(t=>`<div><b>${t.total}</b><i style="height:${Math.max(3,120*t.total/max)}px"></i>${t.label}<small>${t.day}</small></div>`).join("")}</div></div>
+            <aside class="paper info"><i>${ic("heart")}</i><h2>В своём темпе</h2>
+            <p>Возврат к шагу или просьба о помощи подскажут, где попробовать знакомое фото или более короткую фразу.</p></aside></div>
+            ${observations()}
+            <h2>По квестам</h2>${numbers.length?`<div class="paper report"><div><span>Квест</span><span>Готово</span><span>Назад</span><span>Помощь</span></div>
+            ${numbers.map(([id,n])=>`<div>${btn("open",esc(cardById(id).title),"link",`data-choice="${esc(id)}"`)}<b>${n.complete}</b><b>${n.back}</b><b>${n.help}</b></div>`).join("")}</div>
+            <p class="note">«Назад» и «Помощь» показывают число нажатий. По этим данным нельзя судить, выполнил ли ребёнок действие самостоятельно.</p>`:
+            `<p class="empty">Здесь появятся завершённые квесты, возвраты и просьбы о помощи.</p>`}</section>`
     }
     function create(){
-        return `${top}<section class="paper narrow"><h1>Новый квест</h1><p>Какое дело разобьём на шаги?</p>
-            ${title}<div class="chips">${chips.map(x=>btn("chip",x)).join("")}</div>
-            <label>Детали <span>· необязательно</span><input id="details" maxlength="240" value="${esc(d.details)}" placeholder="Например, щётка синего цвета"></label>
-            <p class="note">${d.online?"ИИ предложит от 5 до 8 шагов. Проверьте их перед показом ребёнку.":"Без ключа ИИ доступны готовые задачи и ручное создание."} Не указывайте личные данные.</p>
+        return `${top}<section class="paper narrow"><h1>Новый квест</h1><p>Какое дело разложим на шаги?</p>${title}
+            <div class="chips">${chips.map(x=>btn("chip",x)).join("")}</div>
+            <label>Где всё происходит<select id="room" ${d.online?"":"disabled"}>${choices({"":d.online?"По задаче":"В готовой серии",bath:"В ванной",kitchen:"На кухне",room:"В спальне",hall:"В прихожей"},d.room)}</select></label>
+            <label>Знакомые детали <span>· необязательно</span><input id="details" maxlength="240" value="${esc(d.details)}" placeholder="Например, синяя щётка, мятная плитка"></label>
+            <p class="note">${d.online?"ИИ предложит 5–8 шагов. Проверьте каждый кадр. Текст может передаваться сервисам генерации.":"Без ключа ИИ выберите готовую задачу или введите шаги вручную. Для чистки зубов можно указать цвет щётки. Обстановка задаётся при генерации ИИ."} Не указывайте личные данные.</p>
             ${errors}<div class="buttons">${btn("create",d.error?"Повторить":"Составить шаги","primary")}${btn("manual","Ввести вручную")}</div></section>`
     }
     function loading(){
@@ -55,56 +152,81 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${!d.planning?`<progress value="${n}" max="${d.total}"></progress>`:""}
             <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></section>`
     }
-    const rows = (d.rows || []).map(row=>({...row}))
-    const iconBtn = (action, key, label, disabled=false) => btn(action,ic(key),"symbol",
-        `aria-label="${label}" title="${label}" ${disabled?"disabled":""}`)
+
     function list(){
         return rows.map((s,i)=>`<article data-index="${i}">
-            <div class="thumbnail">${s.image?`<img src="${s.image}" alt="${esc(s.text)}">`:ic("photo")}</div>
+            <div class="thumbnail">${s.image?btn("inspect",`<img src="${s.image}" alt="${esc(s.text)}">${ic("search")}`,"enlarge",attr("Увеличить шаг "+(i+1))):ic("photo")}</div>
             <div class="fields"><label>Шаг ${i+1}<input maxlength="85" value="${esc(s.text)}" placeholder="Напишите одно действие"></label>
             ${s.missing?'<strong class="warn">Нужна картинка</strong>':""}
             <div class="buttons">${btn("redraw",ic("repeat")+(s.retry?"Повторить":"Перерисовать"),"link")}
-            ${btn("upload",ic("photo")+"Свой файл","link")}</div></div>
+            ${btn("upload",ic("photo")+"Своё фото","link")}</div></div>
             <div class="sort">${iconBtn("up","up","Выше",i===0)}${iconBtn("down","down","Ниже",i===rows.length-1)}
             ${iconBtn("remove","bin","Убрать шаг",rows.length<=1)}</div></article>`).join("")
     }
+    function inspectStep(i){
+        const dialog=q(".inspect")
+        const s=rows[i]
+        dialog.dataset.index=i
+        dialog.querySelector("h2").textContent=`Шаг ${i+1} из ${rows.length}`
+        dialog.querySelector("img").src=s.image
+        dialog.querySelector("p").textContent=s.text
+        dialog.querySelector("[data-action=prevPic]").disabled=!rows[i-1]?.image
+        dialog.querySelector("[data-action=nextPic]").disabled=!rows[i+1]?.image
+        if(!dialog.open)dialog.showModal()
+    }
     function preview(){
-        const stats = d.stats
-        const most = Object.keys(stats).filter(k=>k.startsWith("back_")).sort((a,b)=>stats[b]-stats[a])[0]
-        return `${top}<section class="editor"><h1>Проверьте шаги</h1>
-            <p>Одно действие на карточке, до шести слов. Проверьте каждый кадр.</p>
-            ${title}${d.saved?`<p class="note">Прохождений — ${Number(stats.complete || 0)}${most?` · Чаще возвращаются с шага ${Number(most.slice(5))}`:""}</p>`:""}
-            <label class="toggle"><input id="auto" type="checkbox" ${d.auto?"checked":""}>Озвучивать шаги автоматически</label>
+        const stats=d.stats
+        const help=Object.keys(stats).filter(k=>k.startsWith("help_")).sort((a,b)=>stats[b]-stats[a])[0]
+        const most=Object.keys(stats).filter(k=>k.startsWith("back_")).sort((a,b)=>stats[b]-stats[a])[0]
+        return `${top}<section class="editor"><h1>Подготовка квеста</h1>
+            <p>Нажмите на фото, чтобы рассмотреть его. На каждом шаге оставьте одно действие, до шести слов.</p>
             ${d.notice?`<p class="notice" role="status">${esc(d.notice)}</p>`:""}${errors}
-            <div id="list">${list()}</div>
+            <div class="split"><div id="listArea"><div id="list">${list()}</div>
             <div class="buttons space">${btn("add",ic("plus")+"Добавить шаг","",rows.length>=8?"disabled":"")}
             ${d.saved?btn("delete",ic("bin")+"Удалить квест","danger"):""}</div>
-            <div class="actions buttons"></div>
-            <dialog><h2>Удалить квест?</h2><p>Он исчезнет из вашей библиотеки.</p><div class="buttons">${btn("cancel","Отмена")}${btn("confirm","Удалить","danger")}</div></dialog></section>`
+            ${d.saved?`<p class="note">Завершено раз — ${Number(stats.complete||0)}${most?` · Чаще возвращаются с шага ${Number(most.slice(5))}`:""}${help?` · Чаще просят помощи на шаге ${Number(help.slice(5))}`:""}</p>`:""}</div>
+            <aside class="paper setup">${title}${voice(d.voiceMode)}
+            ${d.dental?brush(d.color,d.modelTeeth)+`<small>Выбор меняет готовую серию в мятной ванной. Ваши фото останутся на месте.</small>`:""}
+            <div class="safe">${ic("shield")}<span>Кадры без лиц</span></div>
+            ${d.review?toggle("review","Проверено взрослым. Лиц нет, все кадры подходят.",false):
+                `<small>Для знакомой обстановки можно добавить свои фото предметов и рук.</small>`}
+            <div class="actions"></div></aside></div>
+            <dialog><h2>Удалить квест?</h2><p>Он исчезнет из библиотеки и плана дня.</p><div class="buttons">${btn("cancel","Отмена")}${btn("confirm","Удалить","danger")}</div></dialog>
+            <dialog class="inspect"><div class="line"><h2></h2>${iconBtn("cancel","close","Закрыть")}</div>
+            <img alt=""><p></p><div class="line">${btn("prevPic",ic("back")+"Назад")}${btn("nextPic","Дальше"+ic("go"),"primary")}</div></dialog></section>`
     }
     function actions(){
-        const ready = rows.every(s=>s.image && !s.missing)
-        q(".actions").innerHTML = ready ?
-            iconBtn("print","print","Скачать PDF")+btn("save","Сохранить")+btn("play",ic("play")+"Начать квест","primary") :
-            btn("prepare",d.error || rows.some(s=>s.missing)?"Повторить":"Подготовить картинки","primary")
+        const ready=rows.every(s=>s.image&&!s.missing)
+        const resume=d.resuming&&d.rows.map(r=>r.id).join()===rows.map(r=>r.id).join()?d.resuming:0
+        q(".actions").innerHTML=ready?
+            btn("play",ic("play")+(resume?"Продолжить с шага "+(resume+1):"Начать квест"),"primary fill",resume?'data-resume="1"':"")+
+            (resume?btn("play","Начать сначала","quiet fill"):"")+
+            `<div class="buttons">${btn("save","Сохранить")}${btn("print",ic("print")+"PDF","",attr("Скачать PDF"))}</div>`:
+            btn("prepare",d.error||rows.some(s=>s.missing)?"Повторить":"Подготовить картинки","primary fill")
         q('[data-action=add]').disabled=rows.length>=8
     }
     function player(){
-        const dots = Array.from({length:d.total},(_,i)=>`<i class="${i===d.index?"current":i<d.index?"done":""}">${i<d.index?"✓":""}</i>`).join("")
+        if(d.paused)return `<section class="pause center"><i>${ic(d.paused==="help"?"help":"pause")}</i>
+            <h1>${d.paused==="help"?"Позови взрослого":"Пауза"}</h1>
+            <p>${d.paused==="help"?"Покажи этот экран взрослому рядом.":"Можно отдохнуть."}</p>
+            ${btn("continue",ic("play")+"Продолжить","primary")}${btn("edit","Родителю","quiet")}</section>`
+        const dots=Array.from({length:d.total},(_,i)=>`<i class="${i===d.index?"current":i<d.index?"done":""}"></i>`).join("")
         return `<section class="player center"><header>${btn("edit",ic("back")+"Родителю","quiet")}
-            <strong>Шаг ${d.index+1} из ${d.total}</strong></header>
-            <div class="dots" aria-hidden="true">${dots}</div><img class="scene" alt="${esc(d.text)}" src="${d.image}">
-            <h1>${esc(d.text)}</h1>${errors}<div class="controls">
-            ${btn("voice",ic("sound")+"Послушать","listen")}
+            <strong>Шаг ${d.index+1} из ${d.total}</strong>${btn("pause",ic("pause")+"Пауза","quiet")}</header>
+            <div class="dots" aria-hidden="true">${dots}</div>
+            <img class="scene" alt="${esc(d.text)}" src="${d.image}">
+            <h1 aria-live="polite">${esc(d.text)}</h1>${errors}
+            ${prefs.next&&d.after?`<p class="after">Дальше · ${esc(d.after)}</p>`:""}
+            <div class="controls">${d.voiceMode==="off"?"":btn("voice",ic("sound")+"Слушать","listen")}
             ${btn("next",ic("check")+"Готово","primary next")}</div>
-            <div role="status" class="voiceStatus"></div>${d.index?btn("previous",ic("back")+"Назад","quiet"):""}</section>`
+            <div role="status" class="voiceStatus"></div>
+            <div class="under">${d.index?btn("previous",ic("back")+"Назад","quiet"):""}${btn("help",ic("help")+"Нужна помощь","quiet")}</div></section>`
     }
     function finale(){
-        return `<section class="center narrow finale"><img src="app/static/win.svg" alt="Три звезды">
-            <h1>Молодец!</h1><p>Все шаги пройдены!</p>
-            <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${btn("home",ic("home")+"На главную")}</div></section>`
+        return `<section class="center narrow finale"><img src="app/static/win.svg" alt="Звезда">
+            <h1>Получилось!</h1><p>Все шаги пройдены.</p>
+            <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${btn("home",ic("home")+(tab==="day"?"Мой день":"На главную"))}</div></section>`
     }
-
     let sent=false
     const send = (action, info={})=>{
         if(sent)return
@@ -118,7 +240,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     }
     function say(){
         const status = q(".voiceStatus")
-        const fail = ()=>{if(status) status.innerHTML="Озвучка недоступна. "+btn("voice","Повторить","link")}
+        const fail = ()=>{if(status && root.last===pageId) status.innerHTML="Озвучка недоступна. "+btn("voice","Повторить","link")}
         function local(){
             if(!window.speechSynthesis)return fail()
             speechSynthesis.cancel()
@@ -143,19 +265,19 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             say()
         }
     }
-    const pageId=d.screen+(d.screen==="player"?d.index:"")
+    root.className=(prefs.calm?"calm ":"")+(prefs.large?"large ":"")+d.screen+"Page"
+    const pageId=d.screen+(d.screen==="player"?d.index+d.paused:d.screen==="home"?tab:"")
     if(d.screen!=="player")root.played=null
     const samePlayer=pageId===root.last && d.screen==="player" && q(".scene")
     if(!samePlayer){
         root.innerHTML=({home,create,preview,loading,player,finale}[d.screen]||(()=>errors+back))()
-        if(d.screen==="preview"){
-            actions()
-            if(d.pdf){
-                const a=document.createElement("a")
-                a.href="data:application/pdf;base64,"+d.pdf
-                a.download="NeuroStep.pdf"
-                a.click()
-            }
+        if(q(".grid"))updateGrid()
+        if(d.screen==="preview")actions()
+        if(d.pdf){
+            const a=document.createElement("a")
+            a.href="data:application/pdf;base64,"+d.pdf
+            a.download="NeuroStep.pdf"
+            a.click()
         }
         if(pageId!==root.last || d.error){
             root.scrollIntoView({block:"start"})
@@ -163,19 +285,35 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         }
         root.last=pageId
     }
-    if(d.screen==="player")updateVoice()
+    if(d.screen==="player"&&!d.paused)updateVoice()
     clearTimeout(root.timer)
     if(d.waiting || d.screen==="loading")root.timer=setTimeout(()=>send("tick"),400)
 
     root.oninput = ev=>{
-        const card=ev.target.closest("article")
+        if(ev.target.type==="search"){
+            root.term=ev.target.value
+            return updateGrid()
+        }
+        const card=ev.target.closest("#list article")
         if(card){
             const step=rows[+card.dataset.index]
             step.text=ev.target.value
             step.retry=false
+            if(step.personal){
+                const review=q("#review")
+                if(review)review.checked=false
+                return
+            }
             step.image=""
             card.querySelector(".thumbnail").innerHTML=ic("photo")
             actions()
+        }
+    }
+    root.onchange = e=>{
+        if(e.target.dataset.observation)return send("support",{choice:e.target.dataset.observation,support:e.target.value,tab})
+        if(d.screen==="preview" && e.target.matches("[name=color],#model")){
+            send("brush",{title:q("#title").value,voice:q("#voice").value,
+                rows:rows.map(({id,text})=>({id,text})),color:q("[name=color]:checked").value,model:q("#model").checked})
         }
     }
     root.onkeydown=e=>{
@@ -188,12 +326,38 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const el=ev.target.closest("[data-action]")
         if(!el)return
         const a=el.dataset.action
+        if(a==="options")return q("dialog").showModal()
+        if(a==="cancel")return el.closest("dialog").close()
+        if(a==="inspect")return inspectStep(Number(el.closest("article").dataset.index))
+        if(a==="prevPic"||a==="nextPic")return inspectStep(Number(q(".inspect").dataset.index)+(a==="nextPic"?1:-1))
+        if(a==="settings"){
+            const prefs={voice:q("#voice").value,calm:q("#calm").checked,large:q("#large").checked,
+                next:q("#after").checked,color:q("[name=color]:checked").value,model:q("#model").checked}
+            return send(a,{tab,prefs})
+        }
+        if(a==="filter"){
+            root.filter=el.dataset.filter
+            return updateGrid()
+        }
+        if(["morning","drop","earlier","later","append"].includes(a)){
+            const ids=plan.map(c=>c.id)
+            const at=Number(el.closest(".task")?.dataset.index)
+            if(a==="append")ids.push(el.dataset.choice)
+            if(a==="morning")for(const name of ["Заправить кровать","Помыть руки","Позавтракать","Почистить зубы"]){
+                const c=cards.find(c=>c.title===name)
+                if(c)ids.push(c.id)
+            }
+            if(a==="drop")ids.splice(at,1)
+            if(a==="earlier"||a==="later")ids.splice(at+(a==="earlier"?-1:1),0,ids.splice(at,1)[0])
+            return send("plan",{tab,plan:ids})
+        }
         if(a==="chip"){
             q("#title").value=el.textContent
             q("#title").focus()
             return
         }
-        if(a==="voice" && (d.sound || !d.enabled || d.waiting)){
+        if(a==="voice" && d.waiting)return
+        if(a==="voice" && (d.sound || !d.enabled)){
             q(".voiceStatus").textContent=""
             return say()
         }
@@ -202,11 +366,10 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             window.speechSynthesis?.cancel()
         }
         const payload={title:q("#title")?.value, details:q("#details")?.value,
-            choice:el.dataset.choice, index:d.index}
+            choice:el.dataset.choice, index:d.index, room:q('#room')?.value, tab:el.dataset.tab||(d.screen==='finale'&&tab!=='day'?'home':tab)}
         if(d.screen!=="preview"||a==="home")return send(a,payload)
         const i=Number(el.closest("article")?.dataset.index)
         if(a==="delete")return q("dialog").showModal()
-        if(a==="cancel")return q("dialog").close()
         if(a==="confirm")return send("delete")
         if(["up","down","add","remove"].includes(a)){
             let target=i
@@ -223,7 +386,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             q(`[data-index="${Math.min(target,rows.length-1)}"] input`)?.focus()
             return
         }
-        Object.assign(payload,{auto:q("#auto").checked,index:i,
+        Object.assign(payload,{voice:q("#voice").value,review:!!q("#review")?.checked,resume:!!el.dataset.resume,index:i,
             rows:rows.map(({id,text})=>({id,text}))})
         if(a==="upload"){
             const input=document.createElement("input")
