@@ -20,7 +20,7 @@ import image_gen as art
 import privacy
 import visuals
 from common import failure
-from matcher import BASE, load_index, normalized
+from matcher import load_index, normalized
 from validation import validate_step
 
 MODEL_HASH = "01a3b0f400b30bc1e45230e991b2e499ab42622485a330021947333fbaf03935"
@@ -183,15 +183,45 @@ def card(step):
                  if normalized(entry["text"]) == normalized(step["text"])), None)
 
 
+NOTES = {
+    "tap": "Рука включает воду за ручку именно этого крана. Струя только появилась.",
+    "wet": "Две раскрытые ладони под струёй, без пены.",
+    "soap": "Мыло в руках, на ладонях видна пена. Если мыло жидкое, используй дозатор со снимка.",
+    "wash": "Струя смывает пену с рук.",
+    "off": "Рука перекрывает воду движением, обратным первому. Струи больше нет.",
+    "dry": "Обе руки вытирают тем же полотенцем. Его нет на прежнем месте.",
+    "brush": "Рука берёт единственную щётку за ручку и вынимает её из стакана.",
+    "paste": "Небольшая капля пасты из тюбика попадает прямо на щетину.",
+    "teeth": "Крупный план щётки с пастой, которую рука поднимает к камере. Без рта и губ.",
+    "rinse": "Головка щётки находится прямо под струёй воды из крана.",
+    "holder": "Рука опускает щётку ручкой вниз в стакан. Щетина направлена вверх.",
+    "bag": "Рука открывает молнию на этом рюкзаке.",
+    "zip": "Рука застёгивает наполненный рюкзак.",
+    "wc": "Покажи только сам предмет и его положение. Без людей.",
+    "rise": "Покажи только ступни в тапочках и низ брюк на полу рядом.",
+    "eat": "Рука поднимает ложку над тарелкой. Рот за границей кадра.",
+    "drink": "Рука поднимает стакан к камере. Рот за границей кадра.",
+    "eyes": "Тихая спальня с приглушённым светом. Без людей.",
+}
+
+
+def action(step):
+    validate_step(step["text"])
+    key = card(step)
+    detail = NOTES.get(key, "")
+    if key == "teeth" and step.get("model"):
+        detail = "Щетина касается зубов небольшого пластмассового учебного макета на столе. Без рта человека."
+    return f"«{step['text']}». {detail}".strip()
+
+
 def options(steps):
     keys = [card(s) for s in steps]
-    modes = []
+    if not keys:
+        return []
+    modes = ["cloud"] if cloud_enabled() else []
+    modes.append("sheet")
     if keys and all(k in visuals.DENTAL for k in keys):
         modes.append("colors")
-    if keys and all(keys):
-        modes.append("home")
-    if cloud_enabled():
-        modes.append("cloud")
     return modes
 
 
@@ -241,48 +271,27 @@ def colored_step(key, colors, model=False):
     return Image.fromarray(np.clip(result, 0, 255).astype("uint8"))
 
 
-def home_step(photo, key, colors):
-    # Keep the complete scene, without inventing geometry or hiding objects behind a symbol.
-    base = Image.open(io.BytesIO(photo)).convert("RGB")
-    color = min(visuals.COLORS, key=lambda k: np.linalg.norm(hsv_color(colors["brush"]) -
-                hsv_color({"blue": "#2157cf", "pink": "#ed84aa", "mint": "#25bbaf"}[k])))
-    if key in visuals.DENTAL:
-        key = visuals.card_id(key, color, False)
-    symbol = BASE / "symbols" / (key + ".jpg")
-    if privacy.approved().get(privacy.inspect_file(symbol)) != "symbol_" + key:
-        raise ValueError("Проверьте пиктограммы.")
-    with Image.open(symbol) as source:
-        icon = source.convert("RGB")
-    if key.split("_")[0] in visuals.DENTAL:
-        data = np.array(icon)
-        initial = cv2.cvtColor(data, cv2.COLOR_RGB2HSV)
-        hue, sat, _ = cv2.split(initial)
-        ranges = {"blue": (103, 130), "pink": (153, 178), "mint": (75, 91)}
-        a, b = ranges[color]
-        data[(hue >= a) & (hue <= b) & (sat > 75) & (initial[:,:,2] > 130)] = list(bytes.fromhex(colors["brush"][1:]))
-        icon = Image.fromarray(data)
-    canvas = Image.new("RGB", (1024, 1024), "#fafbf5")
-    if base.width >= base.height:
-        view = ImageOps.contain(base, (1024, 590))
-        canvas.paste(view, ((1024-view.width)//2, (590-view.height)//2))
-        canvas.paste(icon.resize((432,432), Image.Resampling.LANCZOS), (296,592))
-    else:
-        view = ImageOps.contain(base, (566, 1024))
-        canvas.paste(view, ((566-view.width)//2, (1024-view.height)//2))
-        canvas.paste(icon.resize((456,456), Image.Resampling.LANCZOS), (568,284))
-    return canvas
-
-
 def edit_api(payload):
     key = os.environ["OPENAI_API_KEY"]
     request = urllib.request.Request("https://api.openai.com/v1/images/edits",
         data=json.dumps(payload).encode(), headers={"Content-Type": "application/json",
                                                    "Authorization": "Bearer " + key})
-    with urllib.request.urlopen(request, timeout=80) as response:
+    with urllib.request.urlopen(request, timeout=155) as response:
         raw = response.read(22_000_001)
         if len(raw) > 22_000_000:
             raise ValueError("Слишком большой ответ.")
     return base64.b64decode(json.loads(raw)["data"][0]["b64_json"], validate=True)
+
+
+def dental_appearance(scene, colors):
+    # Automatic samples can come from a shadow or a different object. Let the reference
+    # control those colors. Only an explicit correction should override the photo.
+    notes = ["Во всех кадрах показывай одну и ту же щётку. Сохрани исходные цвета, узор и форму "
+             "ручки, щетины, стакана, стены, крана и раковины с фотографии."]
+    for key, item in (("brush", "ручки щётки"), ("cup", "стакана"), ("wall", "стены")):
+        if colors[key].lower() != scene.colors[key].lower():
+            notes.append(f"Взрослый уточнил цвет {item} — {colors[key]}.")
+    return " ".join(notes)
 
 
 def cloud_step(scene, step, colors, consent):
@@ -297,16 +306,15 @@ def cloud_step(scene, step, colors, consent):
         "reference choose a plain neutral one. Close-up first-person view. Only necessary "
         "hands and objects, or objects alone for hygiene. No heads, faces, reflections, people, "
         "portraits, nudity, text, arrows, logos or extra panels. Do not add new activities. "
-        "Show this action from the following Russian caption: " + step["text"] + ". "
+        "Make the uploaded room unmistakable. Keep its camera position and exact original objects "
+        "in place, except the one being manipulated. Match actual hand contact, shadows, grip, "
+        "reflections of objects and water. No pasted layers, inset images, symbols or split views. "
+        "Do not leave a second copy of a moved object at its original position. "
+        "Change hand position and object state to show this specific action visibly: " + action(step) + " "
     )
     key = card(step)
     if key in visuals.DENTAL:
-        prompt += (f"Use exactly one identical single-color toothbrush with {colors['brush']} "
-                   f"handle and white bristles, tumbler {colors['cup']}, wall {colors['wall']}. "
-                   "Preserve the faucet and sink from the reference image. ")
-        if key == "teeth":
-            prompt += ("Demonstrate on a small plastic dental teaching model." if step.get("model")
-                       else "Show the brush with a dab of paste raised above the basin. No mouth.")
+        prompt += dental_appearance(scene, colors)
     return art.checked(edit_api({
         "model": os.getenv("REFERENCE_IMAGE_MODEL") or "gpt-image-2.6-flare",
         "images": [{"image_url": photo_uri(scene.photo)}], "prompt": prompt, "size": "1024x1024",
@@ -321,10 +329,10 @@ def render(scene, step, mode, colors, consent=False):
         raise ValueError("Этот режим недоступен для шага.")
     if mode == "colors":
         im = colored_step(card(step), colors, bool(step.get("model")))
-    elif mode == "home":
-        im = home_step(scene.photo, card(step), colors)
-    else:
+    elif mode == "cloud":
         im = cloud_step(scene, step, colors, consent)
+    else:
+        raise ValueError("Загрузите готовую серию фотографий.")
     raw = jpeg(im)
     privacy.inspect_image(art.checked(raw))
     return raw

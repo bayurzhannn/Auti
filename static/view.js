@@ -207,8 +207,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <label class="search">${ic("search")}<input type="search" aria-label="Найти квест" placeholder="Поиск по квестам" value="${esc(root.term)}"></label>
             ${newBtn}</header>
             <section class="hero"><div><h2>Квест по фото дома</h2>
-            <p>Один снимок задаст цвета или обстановку для всей серии.</p>
-            ${btn("ref_start",ic("camera")+"Выбрать фото","primary")}</div></section>
+            <p>Посмотрите, как знакомая ванная превращается в серию фотографий действий.</p>
+             <div class="heroButtons">${btn("ref_start",ic("camera")+"Выбрать фото","primary")}${btn("ref_example","Посмотреть пример"+ic("go"),"link")}</div></div></section>
             ${resume?btn("open",`<img alt="" src="${resume.image}"><span><small>Продолжить с шага ${d.resume[resume.id]+1} из ${resume.count}</small>${esc(resume.title)}</span>${ic("go")}`,"resumeRow",`data-choice="${esc(resume.id)}"`):""}
             <div class="catalog"><div class="filters">${Object.entries(filters).map(([key,text])=>
                 btn("filter",text,"",`data-filter="${key}"`)).join("")}</div>
@@ -217,26 +217,30 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const layers={brush:"Щётка",cup:"Стакан",wall:"Стена"}
     const modes={
         colors:["Цвета на готовых фото","Подберём цвет щётки, стакана и плитки. Форма предметов и раковины останется как в готовой серии."],
-        home:["Снимок и пиктограмма","На каждом шаге будет ваш снимок целиком и один знак с действием."],
-        cloud:["Новые сцены с ИИ","OpenAI создаст кадры по вашему фото и тексту. Модель может изменить детали комнаты и предметов."]
+        sheet:["Загрузить серию","Один лист с фотографиями из ChatGPT или другого редактора. Разделим его на шаги."],
+        example:["Готовый пример",""],
+        cloud:["Создать действия в этой комнате","OpenAI создаст по снимку единую серию. Ребёнок увидит по одному действию. Детали могут отличаться."]
     }
     function consent(count){
         return `<div class="permission"><b>Обработка в OpenAI</b>
-            <p>Будет отправлен снимок без метаданных и текст каждого создаваемого шага. До ${count} платных запросов. Остановка не отменит уже отправленные запросы.</p>
+            <p>Будет отправлен снимок без метаданных и текст каждого создаваемого шага. ${count===1?"Один платный запрос.":`До ${count} платных запросов.`} Остановка не отменит уже отправленные запросы.</p>
             ${toggle("consent","На фото нет людей, документов и личных данных. Разрешаю отправку в OpenAI для этой серии.",false)}</div>`
     }
     function reference(){
-        const busy=["analysis","render"].includes(d.phase)
+        const busy=["analysis","render","unpack","generate"].includes(d.phase)
         const header=`<header class="back">${btn("ref_exit",ic("back")+"Назад","quiet")}${logo}<span class="parent">Родителю</span></header>`
         if(busy)return `${header}<section class="working paper" aria-live="polite">
-            <h1>${d.phase==="analysis"?"Проверяем снимок":"Готовим серию"}</h1>
-            ${d.phase==="analysis"?`<p>Проверка лиц и поиск предметов на этом компьютере.</p>`:`<p>Обработано ${d.finished} из ${d.targetCount}</p><progress value="${d.finished}" max="${d.targetCount}"></progress>`}
+            <h1>${d.phase==="analysis"?"Проверяем снимок":d.phase==="unpack"?"Проверяем фотографии":"Готовим серию"}</h1>
+            ${d.phase==="generate"?`<p>Создаём все действия по вашему снимку одним запросом. Затем проверим каждый кадр.</p>`:d.phase==="unpack"?`<p>Разделяем лист на шаги и проверяем каждый кадр на наличие лиц.</p>`:d.phase==="analysis"?`<p>Проверка лиц и поиск предметов на этом компьютере.</p>`:`<p>Обработано ${d.finished} из ${d.targetCount}</p><progress value="${d.finished}" max="${d.targetCount}"></progress>`}
             ${btn("ref_back","Остановить")}</section>`
         if(d.phase==="review"){
-            const name=d.title.endsWith(" (дома)")?d.title.slice(0,70)+" 2":d.title.slice(0,72)+" (дома)"
+            const name=d.mode==="example"?d.title+" (пример)":d.title.endsWith(" (дома)")?d.title.slice(0,70)+" 2":d.title.slice(0,72)+" (дома)"
             return `${header}<section class="proof"><h1>Проверьте серию</h1>
-                <p>${esc(d.title)} · ${esc(modes[d.mode][0])}. Нажмите на кадр, чтобы увеличить его.</p>${errors}
-                <div class="proofGrid">${d.series.map((s,i)=>`<div class="proofCard">
+                <div class="sourceProof"><img src="${d.photo}" alt="Исходный снимок">
+                <div><small>${d.mode==="example"?"Пример на вымышленном снимке":"Исходный снимок"} · ${esc(d.title)}</small>
+                <p>${d.mode==="colors"?"На готовых фотографиях изменены только цвета.":"Сравните кадры со снимком. Проверьте, что предметы узнаваемы, а руки показывают нужное действие."} Нажмите на кадр для увеличения.</p>
+                ${d.mode==="example"?btn("ref_example","Другой пример"+ic("go"),"link",`data-preset="${d.title==="Помыть руки"?"Почистить зубы":"Помыть руки"}"`):""}</div></div>${errors}
+                <div class="proofGrid${d.series.length===6?" six":""}">${d.series.map((s,i)=>`<div class="proofCard">
                     ${s.image?btn("zoom",`<img src="${s.image}" alt="${esc(s.text)}">${ic("search")}`,"enlarge",`data-at="${i}"`):`<div class="problem">${esc(s.error)}</div>`}
                     <span>${s.number}. ${esc(s.text)}</span></div>`).join("")}</div>
                 ${d.kept?`<p class="note">Оставили без изменений ваши фото и видео на ${d.kept} шагах.</p>`:""}
@@ -250,38 +254,54 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                     <div class="line">${btn("zoomPrev",ic("back")+"Назад")}${btn("zoomNext","Дальше"+ic("go"),"primary")}</div></dialog></section>`
         }
         const selected=d.modes.includes(d.mode)?d.mode:d.modes[0]
+        const manual=!d.modes.includes("cloud")
+        const sample=d.fromHome&&["Помыть руки","Почистить зубы"].includes(d.title)
+        const sheetInfo=`<div class="sheetFlow" ${selected!=="sheet"?"hidden":""}>
+            <h3>Серия из ${d.targetCount} фото</h3>
+            <p>1. Скопируйте задание. Если хотите воспользоваться ChatGPT, приложите к нему фото без метаданных. Перед отправкой проверьте, что в кадре нет людей и личных данных.</p>
+            <div class="sheetTools">${btn("copy_task","Скопировать задание","fill")}
+            ${btn("download_ref",ic("download")+"Скачать очищенное фото","link")}</div>
+            <small class="copyStatus" role="status"></small>
+            <textarea readonly hidden aria-label="Задание для генерации"></textarea>
+            <p>2. Сохраните полученный лист с сеткой ${d.grid[0]} × ${d.grid[1]}. Загрузите его целиком. Кадры расположены слева направо и сверху вниз.</p>
+            ${btn("ref_sheet",ic("photo")+"Загрузить лист","primary fill")}
+            <small>JPEG или PNG до 18 МБ</small>
+        </div>`
         return `${header}<section class="reference"><h1>Квест по фото дома</h1>
-            <p>Снимите предметы там, где ребёнок ими пользуется. Проверьте, что в кадре нет людей, отражений и документов.</p>${errors}
+            <p>Выберите дело и сфотографируйте место глазами ребёнка. Включите в кадр нужные предметы. Не снимайте людей, зеркала и документы.</p>${errors}
             <div class="refSplit"><div class="refPhoto">
             ${d.photo?`<div class="sampleArea"><img src="${d.photo}" id="swatchPhoto" alt="Снимок для серии"></div>
-                <div class="line"><small>${d.found.length?"На снимке могут быть "+esc(d.found.join(", "))+".":"Предметы не распознаны. Проверьте настройки вручную."}</small>${btn("ref_upload","Заменить","link")}</div>`
+                <div class="line"><small>${d.modes.includes("colors")&&d.found.length?"На снимке могут быть "+esc(d.found.join(", "))+".":"Исходный снимок"}</small>${btn("ref_upload","Заменить","link")}</div>`
                 :btn("ref_upload",`${ic("camera")}<b>Загрузить фотографию</b><small>JPEG или PNG до 12 МБ, от 240 пикселей по короткой стороне</small>`,"drop")}
-                <div class="localNote">${ic("shield")}<span>Проверка на компьютере. Отправка в OpenAI возможна только с отдельного согласия.</span></div>
+                <div class="localNote">${ic("shield")}<span>${manual?"Фото проверяется на этом компьютере. Приложение никуда его не отправляет.":"Фото отправляется в OpenAI только с отдельного согласия."}</span></div>
                 </div>
             <aside class="paper chooseRef">${d.fromHome?`<label>Квест<select id="preset">${choices(Object.fromEntries(d.presets.map(x=>[x,x])),d.title)}</select></label>`:`<h2>${esc(d.title)}</h2>`}
             ${d.kept?`<p class="note">Свои фото и видео останутся на месте. Подготовим ${count(d.targetCount)}.</p>`:""}
-            ${d.modes.length?`<fieldset class="methods"><legend>Как оформить шаги</legend>
+            ${manual?`<p class="offlineNote">Автогенерация не подключена. Можно взять задание для ChatGPT и загрузить готовые фото одним листом.${d.modes.includes("colors")?" Для щётки доступен и локальный подбор цветов.":""}</p>`:""}
+            ${!d.photo?`<div class="shotTips"><h3>Что должно быть видно</h3><p>${esc(d.tip)}</p>
+            ${sample?btn("ref_example","Посмотреть пример"+ic("go"),"fill",`data-preset="${esc(d.title)}"`):""}</div>`:`
+            ${d.modes.length>1?`<fieldset class="methods"><legend>Как подготовить фото</legend>
                 ${d.modes.map(k=>`<label><input name="method" type="radio" value="${k}" ${selected===k?"checked":""}><span><b>${modes[k][0]}</b><small>${modes[k][1]}</small></span></label>`).join("")}
-                </fieldset>`:`<p>Нет готовых карточек для всех фраз. Выберите квест из библиотеки или добавьте изображения к отдельным шагам.</p>`}
-            ${d.photo&&d.modes.includes("colors")?`<div class="samples" ${selected==="home"?"hidden":""}>
+                </fieldset>`:""}${sheetInfo}
+            ${d.photo&&d.modes.includes("colors")?`<div class="samples" ${selected==="sheet"?"hidden":""}>
                 <h3>Цвета серии</h3><p>${d.detected?"Проверьте предложенные цвета.":"Щётку не удалось определить уверенно."} Выберите предмет и нажмите на него на фото или измените цвет в кружке.</p>
                 <div class="sampleRow">${Object.entries(layers).map(([key,label])=>`<div data-layer="${key}" class="${key==="brush"?"picked":""}">
                     <input type="color" aria-label="Цвет, ${label}" value="${esc(d.colors[key])}">${btn("layer",label,"link",`aria-pressed="${key==="brush"}"`)}</div>`).join("")}</div></div>`:""}
-            ${d.modes.includes("cloud")?`<div id="remote" ${selected!=="cloud"?"hidden":""}>${consent(d.targetCount)}</div>`:""}
-            ${d.modes.length?btn("ref_generate","Подготовить серию"+ic("go"),"primary fill",d.photo?"":"disabled"):""}
-            <small>Квест сохранится отдельной копией после проверки.</small>
+            ${d.modes.includes("cloud")?`<div id="remote" ${selected!=="cloud"?"hidden":""}>${consent(1)}</div>`:""}
+            ${btn("ref_generate","Подготовить серию"+ic("go"),"primary fill",selected==="sheet"?"hidden":"")}
+            <small>Квест сохранится отдельной копией после проверки.</small>`}
             </aside></div></section>`
     }
-    function pickPhoto(){
+    function pickPhoto(sheet=false){
         const input=document.createElement("input")
         input.type="file"
         input.accept="image/jpeg,image/png"
         input.onchange=()=>{
             const file=input.files[0]
             if(!file)return
-            if(file.size>12000000)return err("Снимок больше 12 МБ. Выберите файл поменьше.")
+            if(file.size>(sheet?18000000:12000000))return err(sheet?"Для серии выберите лист до 18 МБ.":"Для исходного фото выберите файл до 12 МБ.")
             const reader=new FileReader()
-            reader.onload=()=>send("ref_upload",{file:reader.result.split(",")[1]})
+            reader.onload=()=>send(sheet?"ref_sheet":"ref_upload",{file:reader.result.split(",")[1]})
             reader.onerror=()=>err("Не удалось открыть снимок. Выберите другой файл.")
             reader.readAsDataURL(file)
         }
@@ -541,7 +561,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     }
     if(d.screen==="player"&&!d.paused)updateVoice()
     clearTimeout(root.timer)
-    if(d.waiting || d.screen==="loading" || ["render","analysis"].includes(d.phase))root.timer=setTimeout(()=>send("tick"),400)
+    if(d.waiting || d.screen==="loading" || ["render","analysis","unpack","generate"].includes(d.phase))root.timer=setTimeout(()=>send("tick"),400)
 
     root.oninput = ev=>{
         if(ev.target.type==="search"){
@@ -573,7 +593,9 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(e.target.name==="method"){
             if(q("#remote"))q("#remote").hidden=e.target.value!=="cloud"
             if(q("#consent"))q("#consent").checked=false
-            if(q(".samples"))q(".samples").hidden=e.target.value==="home"
+            if(q(".samples"))q(".samples").hidden=e.target.value==="sheet"
+            q(".sheetFlow").hidden=e.target.value!=="sheet"
+            q("[data-action=ref_generate]").hidden=e.target.value==="sheet"
             return
         }
         if(e.target.type==="color")e.target.closest("[data-layer]").querySelector("button").click()
@@ -610,6 +632,29 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(a==="zoom")return zoomRef(Number(el.dataset.at))
         if(a==="zoomPrev"||a==="zoomNext")return zoomRef(Number(q(".proofZoom").dataset.at)+(a==="zoomNext"?1:-1))
         if(a==="ref_upload")return pickPhoto()
+        if(a==="ref_example")return send(a,{preset:el.dataset.preset})
+        if(a==="ref_sheet")return pickPhoto(true)
+        if(a==="download_ref"){
+            const link=document.createElement("a")
+            link.href=d.photo
+            link.download="NeuroStep-photo.jpg"
+            link.click()
+            return
+        }
+        if(a==="copy_task"){
+            const status=q(".copyStatus")
+            const fallback=()=>{
+                const field=q(".sheetFlow textarea")
+                field.hidden=false
+                field.value=d.prompt
+                field.select()
+                status.textContent="Скопируйте выделенный текст."
+            }
+            if(!navigator.clipboard?.writeText)return fallback()
+            return navigator.clipboard.writeText(d.prompt).then(()=>{
+                status.textContent="Задание скопировано. Фото прикрепите отдельно."
+            }).catch(fallback)
+        }
         if(a==="layer"){
             for(const p of root.querySelectorAll("[data-layer]")){
                 const selected=p.contains(el)

@@ -15,6 +15,7 @@ import demo
 import offline
 import family
 import privacy
+import series
 from photo_draft import Draft, PERSONAL
 import visuals
 import generator
@@ -451,13 +452,21 @@ def reference_action(event):
         draft.frames.clear()
         draft.errors.clear()
         return
-    if draft.phase == "setup":
+    if draft.phase == "setup" or (draft.phase == "review" and draft.mode == "example" and action == "ref_example"):
         if action == "ref_select" and draft.from_home and event["preset"] in demo.QUESTS:
             ss.title = event["preset"]
             ss.steps = [row(s) for s in demo.steps(ss.title)]
             draft.mode = ""
         elif action == "ref_upload":
             draft.set_photo(event["file"], pool())
+        elif action == "ref_sheet":
+            draft.set_sheet(ss.steps, pool(), encoded=event.get("file"))
+        elif action == "ref_example" and draft.from_home:
+            title = event.get("preset")
+            if title in ("Почистить зубы", "Помыть руки"):
+                ss.title = title
+                ss.steps = [row(s) for s in demo.steps(title)]
+                draft.set_sheet(ss.steps, pool(), example=title)
         elif action == "ref_generate":
             draft.begin(ss.steps, event, pool())
     elif draft.phase == "review":
@@ -488,7 +497,11 @@ def dispatch(event):
     if ss.screen == "home":
         ss.tab = event.get("tab", "home")
         uid = event.get("choice")
-        if action == "ref_start":
+        if action == "ref_example":
+            open_quest("Помыть руки")
+            start_reference(True)
+            ss.draft.set_sheet(ss.steps, pool(), example=ss.title)
+        elif action == "ref_start":
             open_quest("Почистить зубы")
             start_reference(True)
         elif action == "new":
@@ -702,6 +715,7 @@ def model():
                    today=date.today().isoformat(), **family.summary(data))
     elif ss.screen == "reference":
         out.update(ss.draft.describe(ss.steps))
+        out["tip"] = series.TIPS.get(ss.title, "Покажите знакомые предметы и оставьте в кадре место для самого действия.")
     elif ss.screen == "loading":
         out.update(checking="clip" in ss.jobs, planning="plan" in ss.jobs, pending=len(ss.jobs), total=len(ss.steps))
     elif ss.screen == "preview":

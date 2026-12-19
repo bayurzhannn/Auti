@@ -217,3 +217,38 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 .exportBox summary svg{width:21px;height:21px}
 .exportBox small{display:block;line-height:1.5;margin:8px 0 12px}
 .exportBox button{width:100%}
+
+.heroButtons,.sheetTools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+.heroButtons .link{padding:6px 0}
+.shotTips,.sheetFlow{margin-top:20px;border-top:1px solid var(--border);padding-top:18px}
+.shotTips p,.sheetFlow p,.sourceProof p,.offlineNote{font-size:15px;line-height:1.5;font-weight:530;margin:9px 0 16px}
+.offlineNote{background:#f5f3eb;padding:13px 15px;border-radius:12px;margin-top:16px}
+.sheetFlow textarea{width:100%;height:120px;border:1px solid var(--border);color:var(--ink);font:inherit}
+.sheetFlow small{font-size:14px}
+.sheetFlow>small:last-child{margin:6px 0 12px;text-align:center}
+.sourceProof{display:flex;gap:24px;align-items:center;margin:20px 0 26px}
+.sourceProof img{max-height:155px;width:auto;max-width:32%;object-fit:contain;border-radius:12px}
+.sourceProof div{max-width:680px}
+.sourceProof small{font-size:15px;color:var(--brand);font-weight:750}
+.sourceProof p{margin:6px 0}
+.sourceProof button.link{min-height:38px;padding:0}
+.proofGrid.six{grid-template-columns:repeat(3,minmax(0,1fr))}
+.proofGrid.six .proofCard .enlarge{display:flex;align-items:center;justify-content:center}
+@media(min-width:1000px){
+ .proof:has(.six){max-width:940px;margin:auto}
+ .proofGrid.six{gap:20px}
+}
+@media(max-width:760px){
+ .heroButtons{gap:3px}
+ .sourceProof{gap:12px;align-items:flex-start}
+ .sourceProof img{margin-top:4px}
+ .sourceProof p,.sourceProof small{font-size:14px}
+ .proofGrid.six{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .proofGrid.six .proofCard span{padding:10px;font-size:14px}
+}
+@media(max-width:460px){
+ main.homePage .shelf .hero p{display:none}
+ .heroButtons{margin-top:14px}
+ .shelf .hero .heroButtons .link{font-size:13px;padding:5px 0;min-height:43px;gap:2px;text-align:left}
+ .heroButtons .link svg{display:none}
+}

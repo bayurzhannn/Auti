@@ -7,6 +7,7 @@ import demo
 import library
 import privacy
 import reference
+import series
 from common import failure
 from validation import validate_task, validate_step
 
@@ -38,9 +39,27 @@ class Draft:
     def targets(steps):
         return {i: s for i, s in enumerate(steps) if s.get("source") not in PERSONAL and not s.get("clip")}
 
+    def set_sheet(self, steps, pool, encoded=None, example=None):
+        eligible = self.targets(steps)
+        if not eligible or (not example and not self.scene):
+            raise ValueError("Сначала выберите фото обстановки.")
+        if example and (not self.from_home or example not in series.EXAMPLES or
+                        [s["text"] for s in steps] != [s["text"] for s in demo.steps(example)]):
+            raise ValueError("Выберите пример из библиотеки.")
+        for step in eligible.values():
+            validate_step(step["text"])
+        self.cancel()
+        self.frames.clear()
+        self.errors.clear()
+        self.mode = "example" if example else "sheet"
+        self.jobs["sheet"] = pool.submit(series.load, list(eligible), encoded, example)
+        self.phase = "unpack"
+        self.until = time.monotonic() + 45
+
     def set_photo(self, encoded, pool):
         self.cancel()
         self.scene = None
+        self.mode = ""
         self.errors.clear()
         self.frames.clear()
         self.jobs["analysis"] = pool.submit(reference.analyse, encoded)
@@ -52,7 +71,7 @@ class Draft:
         if not self.scene or not eligible:
             raise ValueError("Добавьте фото и хотя бы один шаг без личного снимка.")
         mode = self.mode if retry else event.get("mode")
-        if mode not in reference.options(list(eligible.values())):
+        if mode not in ("cloud", "colors") or mode not in reference.options(list(eligible.values())):
             raise ValueError("Выберите доступный формат для этих шагов.")
         if mode == "cloud" and event.get("consent") is not True:
             raise ValueError("Подтвердите разрешение на отправку фото в OpenAI.")
@@ -63,9 +82,14 @@ class Draft:
             self.mode = mode
             self.frames.clear()
         self.errors.clear()
-        self.pending = [(i, dict(s)) for i, s in eligible.items() if i not in self.frames]
         self.until = time.monotonic() + (180 if mode == "cloud" else 45)
         self.consent = mode == "cloud" and event.get("consent") is True
+        if mode == "cloud" and not retry:
+            self.phase = "generate"
+            self.jobs["generate"] = pool.submit(series.generate, self.scene,
+                {i: dict(s) for i, s in eligible.items()}, self.colors.copy(), self.consent)
+            return
+        self.pending = [(i, dict(s)) for i, s in eligible.items() if i not in self.frames]
         self.phase = "render"
         self.schedule(pool)
 
@@ -77,6 +101,43 @@ class Draft:
 
     def poll(self, pool):
         expired = time.monotonic() >= self.until
+        if self.phase == "generate":
+            future = self.jobs["generate"]
+            if future.done():
+                self.jobs.clear()
+                self.phase = "setup"
+                self.consent = False
+                try:
+                    self.frames, self.errors = future.result()
+                except Exception as exc:
+                    code = failure("reference series", exc)
+                    if code in (400, 401, 402, 403, 404, 429):
+                        raise ValueError("Проверьте доступ к модели или лимит запросов. Повтор не запущен.") from None
+                    if isinstance(exc, ValueError):
+                        raise ValueError("Не удалось разделить ответ на шаги. Проверьте настройки или загрузите готовую серию.") from None
+                    raise ValueError("Нет ответа от генератора. Автоматических повторов не будет.") from None
+                self.phase = "review"
+            elif expired:
+                self.cancel()
+                self.phase = "setup"
+                raise ValueError("Время ожидания истекло. Запрос уже мог быть обработан. Повтор не запущен.")
+            return
+        if self.phase == "unpack":
+            future = self.jobs["sheet"]
+            if future.done():
+                self.jobs.clear()
+                self.phase = "setup"
+                sample, frames = future.result()
+                if sample:
+                    self.scene = sample
+                    self.colors = sample.colors.copy()
+                self.frames = frames
+                self.phase = "review"
+            elif expired:
+                self.cancel()
+                self.phase = "setup"
+                raise ValueError("Серия не успела пройти проверку. Попробуйте файл поменьше.")
+            return
         if self.phase == "analysis":
             future = self.jobs["analysis"]
             if future.done():
@@ -124,7 +185,9 @@ class Draft:
                     targetCount=len(eligible), kept=len(steps)-len(eligible), modes=modes, mode=self.mode,
                     colors=self.colors, found=self.scene.found if self.scene else [],
                     detected=bool(self.scene and self.scene.detected_brush),
-                    photo=reference.photo_uri(self.scene.photo) if self.scene and self.phase == "setup" else "",
+                    photo=reference.photo_uri(self.scene.photo) if self.scene and self.phase in ("setup", "review") else "",
+                    grid=series.layout(len(eligible)) if eligible else None,
+                    prompt=series.prompt(eligible.values()) if self.scene and self.phase == "setup" and eligible else "",
                     finished=len(self.frames)+len(self.errors), failed=len(self.errors),
                     series=[dict(text=steps[i]["text"], number=i+1, error=self.errors.get(i, ""),
                                  image=reference.photo_uri(self.frames[i]) if i in self.frames else "")
