@@ -459,8 +459,6 @@ def reference_action(event):
             draft.mode = ""
         elif action == "ref_upload":
             draft.set_photo(event["file"], pool())
-        elif action == "ref_sheet":
-            draft.set_sheet(ss.steps, pool(), encoded=event.get("file"))
         elif action == "ref_example" and draft.from_home:
             title = event.get("preset")
             if title in ("Почистить зубы", "Помыть руки"):
@@ -475,7 +473,10 @@ def reference_action(event):
         elif action == "ref_commit":
             folder = draft.commit(event["name"].strip(), ss.steps, ss.images, ss.clips, event.get("review"))
             open_quest(folder)
-            ss.notice = "Копия сохранена в «Мои». Исходный квест не изменился."
+            if event.get("launch") is True:
+                save(True, {})
+            else:
+                ss.notice = "Копия сохранена в «Мои». Исходный квест не изменился."
 
 
 def dispatch(event):
@@ -486,7 +487,7 @@ def dispatch(event):
         return
     if action == "tick":
         if ss.screen == "reference":
-            ss.draft.poll(pool())
+            ss.draft.poll(pool(), ss.steps)
         elif ss.screen == "loading":
             poll()
         return

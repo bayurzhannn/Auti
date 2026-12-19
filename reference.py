@@ -18,6 +18,7 @@ from PIL import Image, ImageOps
 
 import image_gen as art
 import privacy
+import local_scene
 import visuals
 from common import failure
 from matcher import load_index, normalized
@@ -156,6 +157,7 @@ class Scene:
     colors: dict
     found: list
     detected_brush: bool
+    material: local_scene.Materials | None = None
 
 
 def analyse(encoded):
@@ -175,7 +177,7 @@ def analyse(encoded):
     # Suggest a background from the upper band, away from foreground objects.
     band = rgb[:max(1, rgb.shape[0]//5)].reshape(-1, 3)
     colors["wall"] = hex_color(band)
-    return Scene(raw, colors, [LABELS[k] for k in boxes], 79 in boxes)
+    return Scene(raw, colors, [LABELS[k] for k in boxes], 79 in boxes, local_scene.materials(rgb, boxes))
 
 
 def card(step):
@@ -219,9 +221,8 @@ def options(steps):
     if not keys:
         return []
     modes = ["cloud"] if cloud_enabled() else []
-    modes.append("sheet")
-    if keys and all(k in visuals.DENTAL for k in keys):
-        modes.append("colors")
+    if all(keys):
+        modes.append("colors" if all(k in visuals.DENTAL for k in keys) else "quick")
     return modes
 
 
@@ -237,7 +238,7 @@ def hsv_color(color):
     return cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)[0, 0].astype(float)
 
 
-def colored_step(key, colors, model=False):
+def colored_step(key, colors, model=False, *, tint_wall=True):
     # Masks are specific to the reviewed blue series. Never recolor an uploaded photo.
     base = visuals.dental_file(key, "blue", model)
     if privacy.inspect_file(base) not in privacy.approved():
@@ -254,7 +255,7 @@ def colored_step(key, colors, model=False):
     }
     result = rgb.astype(np.float32)
     for field, mask in regions.items():
-        if mask.sum() < 100:
+        if (field == "wall" and not tint_wall) or mask.sum() < 100:
             continue
         hue, saturation, light = hsv_color(colors[field])
         target = hsv.copy()
@@ -325,14 +326,22 @@ def cloud_step(scene, step, colors, consent):
 def render(scene, step, mode, colors, consent=False):
     validate_step(step["text"])
     colors = palette(colors)
-    if mode not in options([step]):
+    if mode not in options([step]) and not (mode == "quick" and card(step) in visuals.DENTAL):
         raise ValueError("Этот режим недоступен для шага.")
-    if mode == "colors":
-        im = colored_step(card(step), colors, bool(step.get("model")))
+    key = card(step)
+    if mode != "cloud" and key in visuals.DENTAL:
+        model = bool(step.get("model"))
+        auto_wall = scene.material and colors["wall"].lower() == scene.colors["wall"].lower()
+        im = colored_step(key, colors, model, tint_wall=not auto_wall)
+        if auto_wall:
+            with Image.open(visuals.dental_file(key, "blue", model)) as original:
+                im = local_scene.backdrop(im, original, scene.material, dental=True)
+    elif mode == "quick" and scene.material:
+        im = local_scene.adapt(key, scene.material)
     elif mode == "cloud":
         im = cloud_step(scene, step, colors, consent)
     else:
-        raise ValueError("Загрузите готовую серию фотографий.")
+        raise ValueError("Выберите подходящий квест из библиотеки.")
     raw = jpeg(im)
     privacy.inspect_image(art.checked(raw))
     return raw

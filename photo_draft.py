@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 import demo
 import library
 import privacy
+import local_scene
 import reference
 import series
 from common import failure
@@ -71,7 +72,7 @@ class Draft:
         if not self.scene or not eligible:
             raise ValueError("Добавьте фото и хотя бы один шаг без личного снимка.")
         mode = self.mode if retry else event.get("mode")
-        if mode not in ("cloud", "colors") or mode not in reference.options(list(eligible.values())):
+        if mode not in ("cloud", "colors", "quick") or mode not in reference.options(list(eligible.values())):
             raise ValueError("Выберите доступный формат для этих шагов.")
         if mode == "cloud" and event.get("consent") is not True:
             raise ValueError("Подтвердите разрешение на отправку фото в OpenAI.")
@@ -99,7 +100,7 @@ class Draft:
             self.jobs[i] = pool.submit(reference.render, self.scene, s, self.mode,
                                        self.colors.copy(), self.consent)
 
-    def poll(self, pool):
+    def poll(self, pool, steps=None):
         expired = time.monotonic() >= self.until
         if self.phase == "generate":
             future = self.jobs["generate"]
@@ -145,6 +146,10 @@ class Draft:
                 self.phase = "setup"
                 self.scene = future.result()
                 self.colors = self.scene.colors.copy()
+                if steps:
+                    modes = reference.options(list(self.targets(steps).values()))
+                    if modes and modes[0] in ("quick", "colors"):
+                        self.begin(steps, dict(mode=modes[0], colors=self.colors), pool)
             elif expired:
                 self.cancel()
                 self.phase = "setup"
@@ -186,8 +191,7 @@ class Draft:
                     colors=self.colors, found=self.scene.found if self.scene else [],
                     detected=bool(self.scene and self.scene.detected_brush),
                     photo=reference.photo_uri(self.scene.photo) if self.scene and self.phase in ("setup", "review") else "",
-                    grid=series.layout(len(eligible)) if eligible else None,
-                    prompt=series.prompt(eligible.values()) if self.scene and self.phase == "setup" and eligible else "",
+                    bathroom=any(reference.card(s) in local_scene.BATH for s in eligible.values()),
                     finished=len(self.frames)+len(self.errors), failed=len(self.errors),
                     series=[dict(text=steps[i]["text"], number=i+1, error=self.errors.get(i, ""),
                                  image=reference.photo_uri(self.frames[i]) if i in self.frames else "")
