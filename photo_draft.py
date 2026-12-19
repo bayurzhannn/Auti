@@ -46,8 +46,10 @@ class Draft:
         return [mode for mode in reference.options(list(eligible.values()))
                 if mode != "cloud" or not self.local_only]
 
-    def set_sheet(self, steps, pool, encoded=None, example=None):
+    def set_sheet(self, steps, pool, encoded=None, example=None, *, local=False):
         eligible = self.targets(steps)
+        if local and (not example or example not in series.prepared() or len(eligible) != len(steps)):
+            raise ValueError("Выберите доступную серию в библиотеке.")
         if not eligible or (not example and not self.scene):
             raise ValueError("Сначала выберите фото обстановки.")
         if example and (not self.from_home or example not in series.EXAMPLES or
@@ -58,8 +60,9 @@ class Draft:
         self.cancel()
         self.frames.clear()
         self.errors.clear()
-        self.mode = "example" if example else "sheet"
-        self.jobs["sheet"] = pool.submit(series.load, list(eligible), encoded, example)
+        self.mode = "prepared" if local else ("example" if example else "sheet")
+        self.local_only = self.local_only or local
+        self.jobs["sheet"] = pool.submit(series.load, list(eligible), encoded, example, local=local)
         self.phase = "unpack"
         self.until = time.monotonic() + 45
 

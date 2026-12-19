@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 import image_gen as art
+import library
 import privacy
 import reference
 import visuals
@@ -34,6 +35,26 @@ TIPS = {
 }
 MAX_BYTES = 18_000_000
 BAD_FILE = "Нужен один лист с фотографиями в JPEG или PNG до 18 МБ."
+
+
+def prepared():
+    """Discover local drafts by fixed template names, never by a client path."""
+    root = library.LIBRARY / ".drafts"
+    available = {}
+    if root.is_symlink() or not root.is_dir():
+        return available
+    for title, (_, sample) in EXAMPLES.items():
+        folder = root / sample.stem
+        source, sheet = folder / "room.png", folder / "steps.png"
+        try:
+            if (not folder.is_symlink() and folder.resolve().parent == root.resolve()
+                    and all(p.is_file() and not p.is_symlink() for p in (source, sheet))
+                    and 0 < source.stat().st_size <= reference.MAX_PHOTO
+                    and 0 < sheet.stat().st_size <= MAX_BYTES):
+                available[title] = source, sheet
+        except OSError:
+            continue
+    return available
 
 
 def layout(n):
@@ -112,10 +133,13 @@ def unpack(data, indices, failures=None):
     return frames
 
 
-def load(indices, encoded=None, example=None):
+def load(indices, encoded=None, example=None, *, local=False):
     scene = None
     if example:
-        source, story = EXAMPLES[example]
+        candidates = prepared() if local else EXAMPLES
+        if example not in candidates:
+            raise ValueError("Серия недоступна. Вернитесь в библиотеку.")
+        source, story = candidates[example]
         scene = reference.analyse(base64.b64encode(source.read_bytes()).decode())
         raw = story.read_bytes()
     else:

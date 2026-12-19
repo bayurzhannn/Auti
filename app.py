@@ -495,6 +495,13 @@ def reference_action(event):
                 ss.notice = "Копия сохранена в «Мои». Исходный квест не изменился."
 
 
+def prepared_titles():
+    # A draft is visible only on a loopback installation, outside the static tree.
+    if st.get_option("server.address") not in ("127.0.0.1", "localhost", "::1"):
+        return []
+    return list(series.prepared())
+
+
 def dispatch(event):
     action = event["action"]
     if action == "home":
@@ -514,7 +521,14 @@ def dispatch(event):
     if ss.screen == "home":
         ss.tab = event.get("tab", "home")
         uid = event.get("choice")
-        if action == "ref_example":
+        if action == "ref_prepared":
+            title = event.get("preset")
+            if title not in prepared_titles():
+                raise ValueError("Серия недоступна. Обновите библиотеку.")
+            open_quest(title)
+            start_reference(True)
+            ss.draft.set_sheet(ss.steps, pool(), example=title, local=True)
+        elif action == "ref_example":
             open_quest("Помыть руки")
             start_reference(True)
             ss.draft.set_sheet(ss.steps, pool(), example=ss.title)
@@ -729,7 +743,7 @@ def model():
         data = family.read()
         ss.prefs = out["prefs"] = data["settings"]
         out["pdf"] = ss.pop("download", None)
-        out.update(cards=cards(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
+        out.update(cards=cards(), prepared=prepared_titles(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
                    today=date.today().isoformat(), **family.summary(data))
     elif ss.screen == "reference":
         out.update(ss.draft.describe(ss.steps))

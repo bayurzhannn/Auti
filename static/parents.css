@@ -220,6 +220,13 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 
 .heroButtons{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
 .heroButtons .link{padding:6px 0}
+.preparedSeries{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:15px 0;border-bottom:1px solid #d4e1dc}
+.preparedSeries h2{margin:0 auto 0 0;font-size:19px}
+.preparedSeries .quiet{border:1px solid #bfd6ce;background:#fff}
+@media(max-width:650px){
+ .preparedSeries h2{width:100%}
+ .preparedSeries .quiet{flex:1 1 auto;justify-content:space-between}
+}
 .shotTips{margin-top:20px;border-top:1px solid var(--border);padding-top:18px}
 .shotTips p,.sourceProof p,.offlineNote{font-size:15px;line-height:1.5;font-weight:530;margin:9px 0 16px}
 .offlineNote{background:#f5f3eb;padding:13px 15px;border-radius:12px;margin-top:16px}

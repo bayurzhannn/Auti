@@ -209,6 +209,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <section class="hero"><div><h2>Квест по фото дома</h2>
             <p>Выберите дело и один снимок. Мы подготовим фотографии для каждого шага.</p>
              <div class="heroButtons">${btn("ref_start",ic("camera")+"Начать по фото","primary")}${btn("ref_example","Посмотреть пример"+ic("go"),"link")}</div></div></section>
+            ${d.prepared?.length?`<section class="preparedSeries"><h2>На проверку</h2>
+                ${d.prepared.map(title=>btn("ref_prepared",esc(title)+ic("go"),"quiet",`data-preset="${esc(title)}"`)).join("")}</section>`:""}
             ${resume?btn("open",`<img alt="" src="${resume.image}"><span><small>Продолжить с шага ${d.resume[resume.id]+1} из ${resume.count}</small>${esc(resume.title)}</span>${ic("go")}`,"resumeRow",`data-choice="${esc(resume.id)}"`):""}
             <div class="catalog"><div class="filters">${Object.entries(filters).map(([key,text])=>
                 btn("filter",text,"",`data-filter="${key}"`)).join("")}</div>
@@ -267,10 +269,13 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${d.phase==="generate"?`<p>Создаём все действия по вашему снимку одним запросом. Затем проверим каждый кадр.</p>`:d.phase==="unpack"?`<p>Разделяем лист на шаги и проверяем каждый кадр на наличие лиц.</p>`:d.phase==="analysis"?`<p>Проверка лиц и поиск предметов на этом компьютере.</p>`:`<p>Обработано ${d.finished} из ${d.targetCount}</p><progress value="${d.finished}" max="${d.targetCount}"></progress>`}
             ${btn("ref_back","Остановить")}</section>`
         if(d.phase==="review"){
+            const prepared=d.mode==="prepared"
+            const source=prepared?"Образец обстановки":d.mode==="example"?"Пример на вымышленном снимке":"Исходный снимок"
             const name=d.mode==="example"?d.title+" (пример)":d.title.endsWith(" (дома)")?d.title.slice(0,70)+" 2":d.title.slice(0,72)+" (дома)"
             return `${header}<section class="proof"><h1>Проверьте серию</h1>
-                <div class="sourceProof"><img src="${d.photo}" alt="Исходный снимок">
-                <div><small>${d.mode==="example"?"Пример на вымышленном снимке":"Исходный снимок"} · ${esc(d.title)}</small>
+                <div class="sourceProof"><img src="${d.photo}" alt="${source}">
+                <div><small>${source} · ${esc(d.title)}</small>
+                ${prepared?`<p>Серия создана по образцу. Детали могут отличаться.${d.title==="Почистить зубы"?" Чистка показана на учебном макете.":""}</p>`:""}
                 <p>${["colors","quick"].includes(d.mode)?"Фон взят с вашего фото, действия — из готовой серии. Проверьте, что предметы не двоятся, а руки касаются нужного места.":"Сравните кадры со снимком. Проверьте, что предметы узнаваемы, а руки показывают нужное действие."} Нажмите на кадр для сравнения.</p>
                 ${d.mode==="example"?btn("ref_example","Другой пример"+ic("go"),"link",`data-preset="${d.title==="Помыть руки"?"Почистить зубы":"Помыть руки"}"`):""}</div></div>${errors}
                 <div class="proofGrid${d.series.length===6?" six":""}">${d.series.map((s,i)=>`<div class="proofCard">
@@ -282,10 +287,10 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                     <div class="buttons">${btn("ref_back","К настройкам")}${btn("ref_retry","Повторить","primary")}</div></div>`:
                     `<div class="paper sign"><label>Название копии<input id="copyName" value="${esc(name)}" maxlength="80"></label>
                     ${toggle("confirmPhotos","Все кадры проверены. Обстановка знакома, лиц нет, действия понятны и безопасны для ребёнка.",false)}
-                    <div class="buttons reviewActions">${btn("ref_back","Изменить","quiet")}${btn("ref_commit","Сохранить копию")}${btn("ref_play",ic("play")+"Сохранить и начать","primary")}</div></div>`}
+                    <div class="buttons reviewActions">${btn("ref_back",prepared?"Собрать заново":"Изменить","quiet")}${btn("ref_commit","Сохранить копию")}${btn("ref_play",ic("play")+"Сохранить и начать","primary")}</div></div>`}
                 <dialog class="inspect proofZoom"><div class="line"><h2></h2>${iconBtn("cancel","close","Закрыть")}</div>
                     <div class="compareScenes"><figure><img alt=""><figcaption>Кадр для ребёнка</figcaption></figure>
-                    <figure><img src="${d.photo}" alt="Исходное фото"><figcaption>Исходное фото</figcaption></figure></div><p></p>
+                    <figure><img src="${d.photo}" alt="${source}"><figcaption>${source}</figcaption></figure></div><p></p>
                     <div class="line">${btn("zoomPrev",ic("back")+"Назад")}${btn("zoomNext","Дальше"+ic("go"),"primary")}</div></dialog></section>`
         }
         const selected=d.modes.includes(d.mode)?d.mode:d.modes[0]
@@ -726,7 +731,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(a==="zoom")return zoomRef(Number(el.dataset.at))
         if(a==="zoomPrev"||a==="zoomNext")return zoomRef(Number(q(".proofZoom").dataset.at)+(a==="zoomNext"?1:-1))
         if(a==="ref_upload")return pickPhoto()
-        if(a==="ref_example")return send(a,{preset:el.dataset.preset})
+        if(a==="ref_example"||a==="ref_prepared")return send(a,{preset:el.dataset.preset})
         if(a==="ref_camera")return pickPhoto(true)
         if(a==="clearFaucet")return setPoint(null)
         if(a==="layer"){

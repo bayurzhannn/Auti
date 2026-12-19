@@ -132,6 +132,30 @@ def test_photo_examples_and_import(title, scene):
             assert hashlib.sha256(data).hexdigest() not in privacy.approved()
 
 
+def test_local_sheet_stays_private_and_requires_review(monkeypatch):
+    cloud(monkeypatch)
+    title = "Почистить зубы"
+    folder = library.LIBRARY / ".drafts" / "teeth"
+    folder.mkdir(parents=True)
+    (folder / "steps.png").write_bytes(series.EXAMPLES[title][1].read_bytes())
+    assert not series.prepared()
+    (folder / "room.png").write_bytes(HOME)
+    assert list(series.prepared()) == [title] and not library.list_tasks()
+    draft = Draft(True)
+    with ThreadPoolExecutor(2) as pool:
+        with pytest.raises(ValueError):
+            draft.set_sheet(TEETH, pool, example="../outside", local=True)
+        with pytest.raises(ValueError):
+            draft.set_sheet(TEETH[:-1], pool, example=title, local=True)
+        draft.set_sheet(TEETH, pool, example=title, local=True)
+        finish(draft, pool)
+    assert draft.phase == "review" and len(draft.frames) == 5
+    assert draft.mode == "prepared" and draft.describe(TEETH)["modes"] == ["colors"]
+    with pytest.raises(ValueError):
+        draft.commit(title, TEETH, {}, {}, False)
+    assert not library.list_tasks()
+
+
 def test_reject_wrong_aspect_ratio_or_corrupt_sheet(scene):
     draft = Draft(False, scene)
     with ThreadPoolExecutor(2) as pool:
