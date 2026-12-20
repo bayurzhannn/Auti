@@ -1,6 +1,6 @@
 starlette>=1,<2
 uvicorn>=0.40,<1
-huggingface_hub>=1.0,<3
+huggingface_hub>=2.8.0,<3
 edge-tts>=7.2,<8
 python-dotenv>=1
 pillow>=11.3
