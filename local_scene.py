@@ -62,6 +62,8 @@ BANDS = {
 
 
 def adapt(key, material):
+    if room_photo.uses_pose(material.room, key):
+        return room_photo.compose(material.room, None, key, accent=material.accent)
     image = room_photo.verified(key)
     rgb = np.asarray(image)
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
