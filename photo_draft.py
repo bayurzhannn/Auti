@@ -13,6 +13,7 @@ from common import failure
 from validation import validate_task, validate_step
 
 PERSONAL = ("upload", "reference")
+SCALES = (82, 100, 118)
 
 
 @dataclass
@@ -124,6 +125,17 @@ class Draft:
             self.jobs[i] = pool.submit(reference.render, self.scene, s, self.mode,
                                        self.colors.copy(), self.consent, self.detailed)
 
+    def rescale(self, steps, percent, pool):
+        """Recompose locally from the original view. Never resize finished frames."""
+        if (self.phase != "review" or self.mode not in ("colors", "quick")
+                or not self.scene or not self.scene.material or self.jobs
+                or type(percent) is not int or percent not in SCALES):
+            raise ValueError("Выберите доступный размер для локальной серии.")
+        material = self.scene.material
+        room = replace(material.room, action_scale=percent/100)
+        self.scene = replace(self.scene, material=replace(material, room=room))
+        self.begin(steps, dict(mode=self.mode, colors=self.colors), pool)
+
     def poll(self, pool, steps=None):
         expired = time.monotonic() >= self.until
         if self.phase == "generate":
@@ -221,6 +233,17 @@ class Draft:
         if "holder" in kinds:
             controls.append("rim")
         show_crop = room and controls and self.phase == "setup" and any(m in modes for m in ("colors", "quick"))
+        local = room and self.mode in ("quick", "colors")
+        bath = bool(kinds.keys() & {"tap", "wet", "soap", "wash", "off", "dry"})
+        dental = bool(kinds.keys() & {"brush", "paste", "teeth", "rinse", "holder"})
+        scalable = local and (dental or (bath and room.faucet))
+        fallback = ""
+        if local and not room.faucet and bath:
+            fallback = "Кран не найден. Для мытья рук показаны готовые фотографии."
+        elif local and not room.faucet and "rinse" in kinds:
+            fallback = "Кран не найден. Для полоскания щётки показан носик из готовой серии."
+        if local and not room.rim and "holder" in kinds:
+            fallback += " Стакан не найден. Его держит вторая рука."
         model = self.teaching_model if self.teaching_model is not None else bool(kinds.get("teeth", {}).get("model"))
         return dict(phase=self.phase, fromHome=self.from_home, presets=list(demo.QUESTS),
                     targetCount=len(eligible), kept=len(steps)-len(eligible), modes=modes, mode=self.mode,
@@ -231,6 +254,8 @@ class Draft:
                     faucet=room.faucet if show_crop else None,
                     points={k: getattr(room, k) for k in controls} if show_crop else {},
                     limits={k: room_photo.LIMITS[k] for k in controls} if show_crop else {},
+                    actionScale=round(room.action_scale*100) if scalable else None,
+                    fallback=fallback.strip(),
                     teachingModel=model if "teeth" in kinds else None,
                     detailed=self.detailed if self.phase == "review" else False,
                     finished=len(self.frames)+len(self.errors), failed=len(self.errors),

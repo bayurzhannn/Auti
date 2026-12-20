@@ -233,7 +233,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         faucet:["Носик крана","Укажите, откуда течёт вода."],
         lever:["Ручка крана","Отметьте место, где пальцы касаются ручки."],
         drain:["Слив","Укажите слив на дне раковины."],
-        rim:["Стакан","Нажмите в центр верхнего края стакана."]
+        rim:["Стакан","Отметьте середину ближнего края стакана, за которым скроется ручка щётки."]
     }
     const points={...d.points}, edits={}
     function showPoint(message){
@@ -277,8 +277,13 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 <div class="sourceProof"><img src="${d.photo}" alt="${source}">
                 <div><small>${source} · ${esc(d.title)}</small>
                 ${prepared?`<p>Серия создана по образцу. Детали могут отличаться.${d.title==="Почистить зубы"?" Чистка показана на учебном макете.":""}</p>`:""}
-                <p>${["colors","quick"].includes(d.mode)?"Фон взят с вашего фото, действия — из готовой серии. Проверьте, что предметы не двоятся, а руки касаются нужного места.":"Сравните кадры со снимком. Проверьте, что предметы узнаваемы, а руки показывают нужное действие."} Нажмите на кадр для сравнения.</p>
+                <p>${d.fallback?esc(d.fallback):["colors","quick"].includes(d.mode)?"Проверьте, что предметы не двоятся, а руки касаются нужного места.":"Сравните кадры со снимком. Проверьте, что предметы узнаваемы, а руки показывают нужное действие."} Нажмите на кадр для сравнения.</p>
+                ${d.fallback?btn("ref_back","Уточнить на снимке"+ic("go"),"link"):""}
                 ${d.mode==="example"?btn("ref_example","Другой пример"+ic("go"),"link",`data-preset="${d.title==="Помыть руки"?"Почистить зубы":"Помыть руки"}"`):""}</div></div>${errors}
+                ${d.actionScale?`<div class="actionScale" role="group" aria-label="Размер рук и предметов">
+                    <strong>Размер рук и предметов</strong>
+                    <div>${[[82,"Меньше"],[100,"Авто"],[118,"Крупнее"]].map(([value,label])=>
+                        btn("ref_scale",label,"",`data-percent="${value}" aria-pressed="${d.actionScale===value}"`)).join("")}</div></div>`:""}
                 <div class="proofGrid${d.series.length===6?" six":""}">${d.series.map((s,i)=>`<div class="proofCard">
                     ${s.image?btn("zoom",`<img src="${s.image}" alt="${esc(s.text)}">${ic("search")}`,"enlarge",`data-at="${i}"`):`<div class="problem">${esc(s.error)}</div>`}
                     <span>${s.number}. ${esc(s.text)}</span></div>`).join("")}</div>
@@ -286,7 +291,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 ${d.failed?`<div class="paper tryAgain"><h2>Не все кадры готовы</h2><p>Исходный квест не изменён. Можно повторить только недостающие кадры или вернуться к настройкам.</p>
                     ${d.mode==="cloud"?consent(d.failed):""}
                     <div class="buttons">${btn("ref_back","К настройкам")}${btn("ref_retry","Повторить","primary")}</div></div>`:
-                    `<div class="paper sign"><label>Название копии<input id="copyName" value="${esc(name)}" maxlength="80"></label>
+                    `<div class="paper sign"><label>Название копии<input id="copyName" value="${esc(root.scalingName??name)}" maxlength="80"></label>
                     ${toggle("confirmPhotos","Все кадры проверены. Обстановка знакома, лиц нет, действия понятны и безопасны для ребёнка.",false)}
                     <div class="buttons reviewActions">${btn("ref_back",prepared?"Собрать заново":"Изменить","quiet")}${btn("ref_commit","Сохранить копию")}${btn("ref_play",ic("play")+"Сохранить и начать","primary")}</div></div>`}
                 <dialog class="inspect proofZoom"><div class="line"><h2></h2>${iconBtn("cancel","close","Закрыть")}</div>
@@ -322,7 +327,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             </aside>
             ${d.modes.length?`<div class="refPhoto">
             ${d.photo?`<div class="sampleArea"><img src="${d.photo}" id="swatchPhoto" alt="Снимок для серии"></div>
-                ${d.crop?`<details class="faucetEdit" ${selected==="cloud"?"hidden":""}>
+                ${d.crop?`<details class="faucetEdit" ${selected==="cloud"?"hidden":""} ${d.fallback?"open":""}>
                     <summary>Уточнить положение предметов</summary>
                     <label>Метка для всей серии<select id="pointTarget">${choices(Object.fromEntries(
                         Object.keys(points).map(k=>[k,pointInfo[k][0]])),Object.keys(points)[0])}</select></label>
@@ -631,6 +636,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     if(d.screen==="preview" && d.saved && root.filter==="ready")root.filter="all"
     if(!samePlayer){
         root.innerHTML=({home,reference,create,preview,loading,player,finale}[d.screen]||(()=>errors+back))()
+        if(d.screen!=="reference"||d.phase!=="render")delete root.scalingName
         if(q("#pointTarget"))showPoint()
         if(q(".grid"))updateGrid()
         if(d.screen==="preview")actions()
@@ -735,6 +741,12 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(a==="ref_upload")return pickPhoto()
         if(a==="ref_example"||a==="ref_prepared")return send(a,{preset:el.dataset.preset})
         if(a==="ref_camera")return pickPhoto(true)
+        if(a==="ref_scale"){
+            const percent=Number(el.dataset.percent)
+            if(percent===d.actionScale)return
+            root.scalingName=q("#copyName")?.value
+            return send(a,{percent})
+        }
         if(a==="clearFaucet")return setPoint(null)
         if(a==="layer"){
             for(const p of root.querySelectorAll("[data-layer]")){

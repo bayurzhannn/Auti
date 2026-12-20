@@ -484,7 +484,9 @@ def reference_action(event):
         elif action == "ref_generate":
             draft.begin(ss.steps, event, pool())
     elif draft.phase == "review":
-        if action == "ref_retry":
+        if action == "ref_scale":
+            draft.rescale(ss.steps, event.get("percent"), pool())
+        elif action == "ref_retry":
             draft.begin(ss.steps, event, pool(), retry=True)
         elif action == "ref_commit":
             folder = draft.commit(event["name"].strip(), ss.steps, ss.images, ss.clips, event.get("review"))

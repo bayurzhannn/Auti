@@ -149,6 +149,23 @@ def _basin_points(view, bounds):
     return (tx, ty), lever, drain
 
 
+def _cup_lip(view, cup):
+    """Find the front lip where the handle must disappear behind the vessel."""
+    x, y, r, b = cup
+    w, h = r-x, b-y
+    # A specular rim often separates the darker opening from the outer wall.
+    # Use a wide median across the centre to ignore a slender brush or glare.
+    end = round(.21*h)
+    rows = view.crop((x+round(.29*w), y, r-round(.29*w), y+end))
+    profile = np.median(np.asarray(rows.convert("L")), axis=1)
+    first = max(5, round(.07*h))
+    gains = profile[first:]-np.median(
+        np.stack([profile[first-k:end-k] for k in range(2, 6)]), axis=0)
+    index = int(np.argmax(gains))
+    edge = first+index if gains[index] >= 22 else round(.105*h)
+    return (x+r)//2, y+edge
+
+
 def prepare(rgb, boxes):
     """Crop once, keeping the original aspect and the positions of known objects."""
     h, w = rgb.shape[:2]
@@ -197,7 +214,7 @@ def prepare(rgb, boxes):
     if cup:
         a, b, c, d = cup
         if 28 <= c-a < 610 and d-b > 45 and b > 60:
-            rim = (a+c)//2, round(b+.10*(d-b))
+            rim = _cup_lip(dental, cup)
     return Room(view, dental, cup, faucet, lever, drain, rim, basin_width)
 
 

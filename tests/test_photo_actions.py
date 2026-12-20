@@ -47,6 +47,16 @@ def test_brush_handle_disappears_behind_the_rim():
         assert alpha.getpixel((x, y+7)) == 0
 
 
+def test_near_lip_follows_the_opening_at_different_angles():
+    cup = (210, 250, 405, 550)
+    for edge in (282, 303):
+        pixels = np.full((1024, 1024, 3), 160, dtype=np.uint8)
+        pixels[250:edge, 210:405] = 100
+        pixels[edge:edge+2, 210:405] = 235
+        pixels[240:edge, 300:308] = 15
+        assert photos._cup_lip(Image.fromarray(pixels), cup) == (307, edge)
+
+
 def test_clear_alpha_and_stable_colours_between_families():
     sheet = poses._tile("brush", 0)
     before = sheet.tobytes()

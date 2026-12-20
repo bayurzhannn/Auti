@@ -118,6 +118,14 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 .working{margin:70px auto;padding:42px;max-width:640px;text-align:center}
 .working progress{margin:15px 0 25px;display:block}
 .proofGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(186px,1fr));gap:16px;margin:22px 0}
+.actionScale{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;color:#214842}
+.actionScale>div{display:flex;background:#e5eee9;border-radius:13px;padding:4px}
+.actionScale button{flex:1 1 0;padding:8px 15px;background:transparent;min-height:42px;font-size:15px;border:1px solid transparent;border-radius:10px;color:#365851}
+.actionScale button[aria-pressed=true]{background:white;border-color:#94b6a9;color:#105649;box-shadow:0 1px 3px #12352b13}
+@media(max-width:530px){
+ .actionScale>div{width:100%}
+ .actionScale button{padding:8px 2px;font-size:14px}
+}
 .proofCard{border:1px solid var(--border);border-radius:17px;background:white;overflow:hidden}
 .proofCard .enlarge,.proofCard .problem{width:100%;height:auto;aspect-ratio:1;overflow:hidden;border-radius:0!important}
 .proofCard .problem{display:grid;place-items:center;padding:17px;color:#873625;background:#fff0e7}

@@ -482,6 +482,42 @@ def test_one_set_of_markers_and_optional_teaching_model(scene):
     assert not draft.errors and not library.LIBRARY.exists()
 
 
+def test_parent_can_resize_from_reference_without_reupload_or_cloud(scene, monkeypatch):
+    cloud(monkeypatch)
+    steps = [dict(TEETH[1], source="upload"), TEETH[0], TEETH[2]]
+    draft = Draft(True, scene)
+    with ThreadPoolExecutor(2) as pool:
+        draft.begin(steps, dict(mode="colors", colors=COLORS, teachingModel=True), pool)
+        finish(draft, pool)
+        initial = draft.frames.copy()
+        assert set(initial) == {1, 2} and draft.describe(steps)["actionScale"] == 100
+        for bad in (True, "82", 82.0, 0, 101, 8000):
+            with pytest.raises(ValueError):
+                draft.rescale(steps, bad, pool)
+        assert draft.frames == initial
+        draft.rescale(steps, 82, pool)
+        finish(draft, pool)
+        assert draft.describe(steps)["actionScale"] == 82
+        assert draft.frames[1] != initial[1] and draft.frames[2] != initial[2]
+        draft.rescale(steps, 100, pool)
+        finish(draft, pool)
+        assert draft.frames == initial and draft.scene.photo == scene.photo
+        assert not draft.consent and not library.LIBRARY.exists()
+        for locked in ("cloud", "prepared", "sheet", "example"):
+            draft.mode = locked
+            with pytest.raises(ValueError):
+                draft.rescale(steps, 118, pool)
+
+
+def test_missing_faucet_is_disclosed_before_sign_off(scene):
+    steps = demo.steps("Помыть руки")
+    draft = Draft(True, scene, mode="quick", phase="review")
+    public = draft.describe(steps)
+    assert "Кран не найден" in public["fallback"]
+    assert not public["actionScale"]
+    assert not Draft(True, scene, mode="example").describe(steps)["fallback"]
+
+
 def test_same_colours_different_room_details(scene):
     # Mirror only the background for this test. Median wall colour remains
     # identical and cannot explain any change of the landmarks in the result.
