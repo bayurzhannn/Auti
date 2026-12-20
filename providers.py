@@ -14,6 +14,9 @@ class Adapter:
     cost: float = 0
 
     def call(self, *args, **kwargs):
+        import billing
+
+        billing.reserve(self.cost)
         started = monotonic()
         try:
             result = self.invoke(*args, **kwargs)

@@ -228,6 +228,10 @@ def operate(op, key, data, address):
     result = {}
     if not child or state.get("screen") in ("player", "finale"):
         with workspace.bind(user["family"], state):
+            import billing
+            if not state.get("batch") or data.get("action") in ("create","manual","open","ref_start","duplicate"):
+                state["batch"] = uuid4().hex
+            billing.batch.set(state["batch"])
             before = state.copy()
             result = controller.render(data if op in ("action", "unlock") else None)
             try:

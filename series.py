@@ -170,7 +170,7 @@ def generate(scene, steps, colors, consent, detailed=False):
     if any(reference.card(s) in visuals.DENTAL for s in steps.values()):
         instructions += "\n" + reference.dental_appearance(scene, colors)
     size = 1024 if rows == 1 else 768
-    data = Adapter("reference", "openai", reference.edit_api).call({
+    data = Adapter("reference", "openai", reference.edit_api, cost=reference.EDIT_COST).call({
         "model": os.getenv("REFERENCE_IMAGE_MODEL") or "gpt-image-2.6-flare",
         "images": [{"image_url": reference.photo_uri(scene.photo)}], "prompt": instructions,
         "size": f"{cols*size}x{rows*size}", "quality": "high" if detailed is True else "medium",

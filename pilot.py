@@ -4,6 +4,7 @@ import json
 
 import accounts
 import events
+import billing
 
 
 def report(invitation):
@@ -21,4 +22,4 @@ def report(invitation):
         notes = [dict(day=datetime.fromtimestamp(row["sent"]).strftime("%d.%m.%Y"),
                       topic=row["topic"], comment=row["comment"])
                  for row in db.execute("SELECT sent,topic,comment FROM feedback ORDER BY id DESC LIMIT 50")]
-    return dict(services=events.performance(),total=total, active=active, completed=completed, notes=notes, invitation=invitation)
+    return dict(budget=billing.daily(),services=events.performance(),total=total, active=active, completed=completed, notes=notes, invitation=invitation)

@@ -50,13 +50,17 @@ class WorkerPool:
         from common import request_id
         owner = family_id.get()
         request = request_id.get()
+        import billing
+        batch = billing.batch.get()
 
         def run():
             job_id = request_id.set(request)
+            job_batch = billing.batch.set(batch)
             token = family_id.set(owner)
             try:
                 return func(*args, **kwargs)
             finally:
+                billing.batch.reset(job_batch)
                 request_id.reset(job_id)
                 family_id.reset(token)
         return self.executor.submit(run)

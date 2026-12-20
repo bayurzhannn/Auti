@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS expenses (
+ family TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+ day TEXT NOT NULL, batch TEXT NOT NULL, micro_usd INTEGER NOT NULL,
+ PRIMARY KEY (family,day,batch)
+);

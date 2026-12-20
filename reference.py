@@ -39,6 +39,9 @@ MAX_PHOTO = 12_000_000
 BAD_PHOTO = "Выберите один снимок JPEG или PNG до 12 МБ. Короткая сторона — не менее 240 пикселей."
 
 
+EDIT_COST = float(os.getenv("REFERENCE_CALL_COST", "0"))
+
+
 def cloud_enabled():
     uid = workspace.family_id.get()
     if uid and (guard.options(uid)["local_only"] or os.getenv("PHOTO_NO_TRAINING_VERIFIED") != "true"):
@@ -353,7 +356,7 @@ def cloud_step(scene, step, colors, consent, detailed=False):
     key = card(step)
     if key in visuals.DENTAL:
         prompt += dental_appearance(scene, colors)
-    return art.checked(Adapter("reference", "openai", edit_api).call({
+    return art.checked(Adapter("reference", "openai", edit_api, cost=EDIT_COST).call({
         "model": os.getenv("REFERENCE_IMAGE_MODEL") or "gpt-image-2.6-flare",
         "images": [{"image_url": photo_uri(scene.photo)}], "prompt": prompt, "size": "1024x1024",
         "quality": "high" if detailed is True else "medium", "output_format": "jpeg", "n": 1,

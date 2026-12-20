@@ -171,6 +171,7 @@ async function report(){
                 <div><dt>Завершено квестов</dt><dd>${data.completed}</dd></div>
             </dl>
             ${data.invitation?'<button type="button" class="primary fill" id="invite">Получить код приглашения</button><div role="status" id="code"></div>':""}
+            ${data.budget?.count?`<h3>Расходы за сегодня</h3><p>По тарифам сервисов ≈ $${data.budget.total}. Серий с расходами — ${data.budget.count}. Самая дорогая серия ≈ $${data.budget.largest}.</p>`:""}
             ${data.services?.length?`<h3>Сервисы за 7 дней</h3>${data.services.map(s=>`<p>${s.stage} · ${s.calls} вызовов · ${s.ms} мс в среднем · ${s.errors} ошибок · ${s.retries} повторов · ≈ $${s.cost}</p>`).join("")}`:""}
             <h3>Последние отзывы</h3>
             <div id="responses"></div>`)

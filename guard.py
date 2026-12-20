@@ -88,6 +88,8 @@ def configure(owner, pin, local, blur):
 
 
 def quota(owner, kind):
+    if kind == "replay_frame":
+        kind = "redraw"
     if kind not in QUOTAS:
         return
     limit = int(os.getenv("LIMIT_" + kind.upper(), QUOTAS[kind]))

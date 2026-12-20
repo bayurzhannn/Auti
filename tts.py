@@ -39,7 +39,7 @@ def speak_step(text: str) -> Path | None:
                     return path
         with TemporaryDirectory(dir=cache_dir()) as folder:
             temp = Path(folder) / "voice.mp3"
-            Adapter("tts", "edge", _produce).call(text, temp)
+            Adapter("tts", "edge", _produce, cost=float(os.getenv("TTS_CALL_COST","0"))).call(text, temp)
             if temp.stat().st_size < 512:
                 raise ValueError("Empty audio")
             temp.replace(path)
