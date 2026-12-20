@@ -9,6 +9,8 @@ class Adapter:
     stage: str
     name: str
     invoke: Callable
+    retry: bool = False
+    cost: float = 0
 
     def call(self, *args, **kwargs):
         started = monotonic()
@@ -21,5 +23,5 @@ class Adapter:
         return result
 
     def record(self, started, success):
-        from common import log
-        log.info("provider %s %s %s %dms", self.stage, self.name, success, (monotonic()-started)*1000)
+        import events
+        events.diagnostic(self.stage, self.name, monotonic()-started, success, self.retry, self.cost)

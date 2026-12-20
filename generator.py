@@ -206,7 +206,7 @@ def request(system, content, parse):
                 break
             timeout.set(min(4.5, left))
             try:
-                return parse(Adapter("llm", backend, chat).call(messages, sample=bool(attempt)))
+                return parse(Adapter("llm", backend, chat, bool(attempt), float(os.getenv("LLM_CALL_COST","0"))).call(messages, sample=bool(attempt)))
             except Exception as exc:
                 code = failure("LLM", exc)
                 if code in (400, 401, 403, 404, 429):

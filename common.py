@@ -1,5 +1,21 @@
 """Local configuration, safe diagnostics and atomic file writes."""
 import logging
+import json
+from contextvars import ContextVar
+from datetime import datetime, timezone
+
+request_id = ContextVar("request_id", default="background")
+
+
+class SafeFormat(logging.Formatter):
+    def format(self, record):
+        item = dict(time=datetime.now(timezone.utc).isoformat(), level=record.levelname,
+                    request_id=request_id.get(), event=getattr(record,"event","service"))
+        for name in ("component","reason","status"):
+            if hasattr(record,name):
+                item[name] = getattr(record,name)
+        return json.dumps(item, ensure_ascii=False)
+
 import os
 import tempfile
 from logging.handlers import RotatingFileHandler
@@ -31,7 +47,7 @@ if not log.handlers:
                                       backupCount=2, encoding="utf-8")
     except OSError:
         handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    handler.setFormatter(SafeFormat())
     log.addHandler(handler)
 
 
@@ -39,7 +55,10 @@ def failure(service, exc):
     # Never include exception text, URLs, prompts or credentials in diagnostics.
     code = getattr(exc, "code", None) or getattr(getattr(exc, "response", None), "status_code", None)
     code = code if isinstance(code, int) else None
-    log.warning("%s: %s status=%s", service, type(exc).__name__, code)
+    import re
+    component = service if re.fullmatch(r"[A-Za-z _-]{1,32}", service) else "other"
+    log.warning("operation failed", extra=dict(event="failure", component=component,
+                                               reason=type(exc).__name__, status=code))
     return code
 
 

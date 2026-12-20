@@ -172,6 +172,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 finish(fail)
                 window.speechSynthesis?.cancel()
             },done?5000:16000)
+            if(d.screen==="player")speech.onstart=()=>parentElement.playback?.(d.revision)
             speech.onerror=()=>finish(fail)
             speech.onend=()=>finish(done)
             speechSynthesis.speak(speech)
@@ -493,6 +494,10 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <aside class="paper info"><i>${ic("heart")}</i><h2>В своём темпе</h2>
             <p>Возврат к шагу или просьба о помощи подскажут, где попробовать знакомое фото или более короткую фразу.</p></aside></div>
             ${observations()}
+            ${d.timeline?`<section class="paper"><h2>Подробности шагов</h2>
+              <p>Завершено по событиям за неделю — ${d.timeline.total}. Отметьте поддержку по наблюдениям взрослого.</p>
+              ${d.timeline.steps.map(s=>`<label>${esc(cardById(s.uid)?.title)} · Шаг ${s.step} · Помощь ${s.help} · ${s.count?Math.round(s.seconds/s.count)+" с в среднем":"не завершён"}
+                <select data-support-step="${s.step}" data-choice="${esc(s.uid)}">${choices({"":"Без отметки",alone:"Самостоятельно",hint:"С подсказкой",together:"Вместе со взрослым"},s.support)}</select></label>`).join("")}</section>`:""}
             <h2>По квестам</h2>${numbers.length?`<div class="paper report"><div><span>Квест</span><span>Готово</span><span>Назад</span><span>Помощь</span></div>
             ${numbers.map(([id,n])=>`<div>${btn("open",esc(cardById(id).title),"link",`data-choice="${esc(id)}"`)}<b>${n.complete}</b><b>${n.back}</b><b>${n.help}</b></div>`).join("")}</div>
             <p class="note">«Назад» и «Помощь» показывают число нажатий. По этим данным нельзя судить, выполнил ли ребёнок действие самостоятельно.</p>`:
@@ -640,6 +645,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             root.audio=new Audio("data:audio/mpeg;base64,"+d.sound)
             root.audio.volume=(prefs.volume??75)/100
             root.audio.playbackRate=(prefs.speed??90)/100
+            root.audio.onplaying=()=>parentElement.playback?.(d.revision)
             root.audio.play().catch(()=>{if(root.last===pageId)local()})
         }else local()
     }

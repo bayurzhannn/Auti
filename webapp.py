@@ -18,6 +18,9 @@ import accounts
 import app as controller
 import pilot
 import registry
+import events
+from common import request_id
+from uuid import uuid4
 import editor
 import maintenance
 import asyncio
@@ -136,6 +139,10 @@ def operate(op, key, data, address):
     state = screen(key)
     child = bool(user["child"])
     prefs = guard.options(user["family"])
+    if op == "playback":
+        if child and state.get("screen")=="player" and data.get("revision")==state.get("revision"):
+            events.emit(user["family"], state, "audio_played", state["index"]+1)
+        return JSONResponse({"ok": True})
     if op == "unlock":
         accounts.verify_adult(user, text(data, "password"), pin=True)
         if state.get("screen") in ("player", "finale"):
@@ -162,6 +169,15 @@ def operate(op, key, data, address):
     elif op != "view":
         if child:
             raise accounts.Problem("Вернуться в кабинет может взрослый.", 403)
+        if op=="support-step":
+            choice = text(data,"choice")
+            pos = data.get("step")
+            support = text(data,"support")
+            if (choice not in state.get("choices",{}) or not isinstance(pos,int) or not 1<=pos<=8
+                    or support not in ("", "alone", "hint", "together")):
+                raise accounts.Problem("Проверьте шаг.")
+            events.emit(user["family"],state,"support_recorded",pos,uid=choice,support=support)
+            return JSONResponse({"ok":True})
         if op == "autosave":
             if state.get("screen") != "preview" or state.get("revision") != data.get("revision"):
                 raise accounts.Problem("Черновик изменился.", 409)
@@ -208,7 +224,15 @@ def operate(op, key, data, address):
     result = {}
     if not child or state.get("screen") in ("player", "finale"):
         with workspace.bind(user["family"], state):
+            before = state.copy()
             result = controller.render(data if op in ("action", "unlock") else None)
+            try:
+                if op in ("action","unlock"):
+                    events.transition(user["family"], before, state, "unlock" if op=="unlock" else data.get("action"), data)
+                if result.get("screen")=="home" and result.get("tab")=="progress":
+                    result["timeline"] = events.report(user["family"], state.get("choices", {}))
+            except Exception as exc:
+                failure("event statistics", exc)
     playing = result.get("screen") in ("player", "finale")
     if playing and not child:
         accounts.child_lock(key, True)
@@ -262,6 +286,7 @@ async def api(request):
         return JSONResponse({"error": "Не удалось прочитать данные."}, 400)
     except Exception as exc:
         failure("api", exc)
+        events.diagnostic("api", "server", 0, False)
         return JSONResponse({"error": "Не удалось выполнить запрос. Повторите попытку."}, 503)
 
 
@@ -289,6 +314,8 @@ class Boundary:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await site(scope, receive, send)
+        rid = uuid4().hex
+        request_id.set(rid)
         headers = dict(scope["headers"])
         host = headers.get(b"host", b"").decode("latin1").lower()
         origin = headers.get(b"origin", b"").decode("latin1")
@@ -303,6 +330,7 @@ class Boundary:
                 if ORIGIN:
                     message["headers"].append((b"strict-transport-security", b"max-age=31536000"))
                 message["headers"].extend([
+                    (b"x-request-id",rid.encode()),
                     (b"cache-control", b"no-store"),
                     (b"x-content-type-options", b"nosniff"),
                     (b"referrer-policy", b"no-referrer"),

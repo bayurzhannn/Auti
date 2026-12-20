@@ -47,12 +47,16 @@ class WorkerPool:
         self.executor = executor
 
     def submit(self, func, *args, **kwargs):
+        from common import request_id
         owner = family_id.get()
+        request = request_id.get()
 
         def run():
+            job_id = request_id.set(request)
             token = family_id.set(owner)
             try:
                 return func(*args, **kwargs)
             finally:
+                request_id.reset(job_id)
                 family_id.reset(token)
         return self.executor.submit(run)

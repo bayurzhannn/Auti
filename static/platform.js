@@ -170,6 +170,7 @@ async function report(){
                 <div><dt>Завершено квестов</dt><dd>${data.completed}</dd></div>
             </dl>
             ${data.invitation?'<button type="button" class="primary fill" id="invite">Получить код приглашения</button><div role="status" id="code"></div>':""}
+            ${data.services?.length?`<h3>Сервисы за 7 дней</h3>${data.services.map(s=>`<p>${s.stage} · ${s.calls} вызовов · ${s.ms} мс в среднем · ${s.errors} ошибок · ${s.retries} повторов · ≈ $${s.cost}</p>`).join("")}`:""}
             <h3>Последние отзывы</h3>
             <div id="responses"></div>`)
         const notes = panel.querySelector("#responses")
@@ -327,6 +328,14 @@ async function boot(){
 }
 if(channel)channel.onmessage=()=>boot()
 platform.saveDraft=payload=>api("autosave",payload)
+platform.playback=revision=>api("playback",{revision}).catch(()=>{})
+platform.addEventListener("change",async e=>{
+    const input=e.target
+    if(!input.dataset.supportStep)return
+    try{
+        await api("support-step",{choice:input.dataset.choice,step:Number(input.dataset.supportStep),support:input.value})
+    }catch{input.closest("label").append(" Не удалось сохранить отметку.")}
+})
 document.addEventListener("visibilitychange",()=>{
     if(document.hidden)platform.querySelector("main")?.flushDraft?.()
 })

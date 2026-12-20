@@ -142,7 +142,7 @@ def generate_step_image(step, seed, *, offline=False, refresh=False):
                 break
             actual = seed + attempt
             try:
-                result = checked(Adapter("image", generate.__name__, generate).call(prompt, actual, min(6, remaining)))
+                result = checked(Adapter("image", generate.__name__, generate, bool(attempt), float(os.getenv("HF_IMAGE_COST" if key=="HF_TOKEN" else "POLLINATIONS_IMAGE_COST","0"))).call(prompt, actual, min(6, remaining)))
                 checks = quality.evaluate(result, step["text"])
                 buf = BytesIO()
                 result.save(buf, format="JPEG", quality=95, subsampling=0)
