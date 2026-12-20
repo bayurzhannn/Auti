@@ -319,7 +319,10 @@ function show(body){
 }
 
 async function boot(){
-    clear()
+    // Keep the static status visible until the initial session check resolves.
+    // Later session checks must still clear the previous user's screen immediately.
+    if(lifetime===0 && platform.querySelector(".boot"))++lifetime
+    else clear()
     const version=lifetime
     try{
         const data=await api("view")

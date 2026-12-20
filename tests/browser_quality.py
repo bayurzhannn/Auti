@@ -24,8 +24,16 @@ def check(url, env):
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(bypass_csp=True, reduced_motion="reduce")
         page.set_default_timeout(15000)
+        page.set_viewport_size({"width": 412, "height": 823})
+        # The static loading page can paint before the entry module arrives.
+        # Block it once to test the actual first frame independently of network timing.
+        page.route("**/app/static/platform.js", lambda route: route.abort(), times=1)
         page.goto(url)
+        page.locator(".boot").wait_for()
+        assert page.evaluate("document.body.getBoundingClientRect().top") == 0
+        page.reload()
         page.locator("#signin").wait_for()
+        assert page.evaluate("document.body.getBoundingClientRect().top") == 0
         page.add_script_tag(path=str(NODE / "axe-core/axe.min.js"))
 
         def visual(name):
