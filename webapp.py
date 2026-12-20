@@ -326,8 +326,19 @@ async def legal(request):
                         .replace("{{version}}", guard.VERSION))
 
 
+def storage_ready():
+    with accounts.database() as db:
+        db.execute("SELECT 1 FROM families LIMIT 1").fetchone()
+    return (STATIC / "index.html").is_file() and (BASE_DIR / "illustrations/quests.json").is_file()
+
+
 async def health(request):
-    return JSONResponse({"ok": True})
+    try:
+        ready = await run_in_threadpool(storage_ready)
+    except Exception as exc:
+        failure("readiness", exc)
+        ready = False
+    return JSONResponse({"ok": ready}, status_code=200 if ready else 503)
 
 
 site = Starlette(lifespan=lifespan, routes=[

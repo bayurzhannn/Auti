@@ -1,0 +1,17 @@
+**
+!*.py
+!requirements.txt
+!legal.html
+!VERSION
+!static/
+!static/**
+!migrations/
+!migrations/*.sql
+!illustrations/
+!illustrations/**
+illustrations/audio_cache/
+illustrations/generated/
+**/__pycache__/
+**/.env*
+**/*.log
+**/*.sqlite3*

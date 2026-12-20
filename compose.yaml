@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8560:8560"
+    volumes:
+      - demo:/data
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,nosuid,nodev,noexec
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NEUROSTEP_STAGE: dev
+      EVENTS_ENABLED: "false"
+      DIAGNOSTICS_ENABLED: "false"
+volumes:
+  demo:

@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-formatted = "billing.py tests/test_budget.py accounts.py editor.py events.py guard.py maintenance.py providers.py quality.py registry.py eval scripts tests/test_editor.py tests/test_events.py tests/test_evaluation.py tests/test_guard.py tests/test_planner.py tests/test_quality.py tests/test_registry.py tests/test_responsive.py tests/browser_quality.py".split()
+formatted = "tests/test_release.py billing.py tests/test_budget.py accounts.py editor.py events.py guard.py maintenance.py providers.py quality.py registry.py eval scripts tests/test_editor.py tests/test_events.py tests/test_evaluation.py tests/test_guard.py tests/test_planner.py tests/test_quality.py tests/test_registry.py tests/test_responsive.py tests/browser_quality.py".split()
 files = sorted(p.name for p in ROOT.glob("*.py"))
 checks = [
     [sys.executable, "-m", "ruff", "check", *files, "tests", "scripts", "eval"],

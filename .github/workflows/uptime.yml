@@ -1,0 +1,19 @@
+name: Availability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
+permissions: {}
+jobs:
+  health:
+    if: vars.HEALTH_ORIGIN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Public HTTPS readiness probe
+        env:
+          ORIGIN: ${{ vars.HEALTH_ORIGIN }}
+        run: |
+          set -euo pipefail
+          [[ "$ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]]
+          curl --proto '=https' -fsS --max-time 12 "$ORIGIN/health" | jq -e '.ok == true'

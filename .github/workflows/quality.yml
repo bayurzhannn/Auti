@@ -1,4 +1,4 @@
-name: Quality
+name: Verify and publish
 on:
   pull_request:
   push:
@@ -7,6 +7,8 @@ on:
 permissions:
   contents: read
 jobs:
+  safeguards:
+    uses: ./.github/workflows/security.yml
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -35,3 +37,35 @@ jobs:
           name: synthetic-reports
           path: reports/
           retention-days: 7
+      - run: docker compose build
+      - run: |
+          docker compose up --wait --wait-timeout 90
+          curl --fail http://127.0.0.1:8560/health
+          docker compose down
+  deploy:
+    if: github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
+    needs: [verify, safeguards]
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'prod' || 'staging' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ github.ref_type }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Send the verified release to the selected environment
+        env:
+          PRIVATE_KEY: ${{ secrets.SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.SSH_TARGET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          hosts="$(mktemp)"
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$hosts"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "v$(cat VERSION)"; fi
+          git archive --format=tar HEAD | ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$hosts" -- "$TARGET" "/opt/neurostep/release.sh install $GITHUB_SHA"
