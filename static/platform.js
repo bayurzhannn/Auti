@@ -304,6 +304,9 @@ function show(body){
             }
             if(version===lifetime)show(result)
         }catch(error){
+            if(event.action==="voice" && !error.status && version===lifetime){
+                return show({...body,view:{...body.view,sound:"",voice:Date.now(),waiting:false}})
+            }
             if(version===lifetime)recover(error,()=>send(_,event))
         }
     }

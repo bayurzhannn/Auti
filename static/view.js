@@ -158,7 +158,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             const speech=new SpeechSynthesisUtterance(text)
             speech.lang="ru-RU"
             speech.voice=voice
-            speech.rate=.9
+            speech.rate=(prefs.speed??90)/100
+            speech.volume=(prefs.volume??75)/100
             root.narration=speech
             const finish=callback=>{
                 if(root.narration!==speech)return
@@ -181,7 +182,10 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <p>Для всех квестов вашей семьи.</p>${format(prefs.symbols)}
             <div class="settingsPair">${voice(prefs.voice)}
             <label>Награда в конце<select id="reward">${choices({star:"Звезда",check:"Галочка",plain:"Только текст"},prefs.reward)}</select></label></div>
-            ${soundTest(prefs.voice)}
+            <div class="settingsPair">
+              <label>Громкость<select id="volume">${choices({25:"25 %",50:"50 %",75:"75 %",100:"100 %"},String(prefs.volume??75))}</select></label>
+              <label>Скорость<select id="speed">${choices({70:"0,7×",90:"0,9×",100:"1×",110:"1,1×"},String(prefs.speed??90))}</select></label>
+            </div>${soundTest(prefs.voice)}
             ${toggle("calm","Без анимации интерфейса",prefs.calm)}${toggle("large","Крупный текст в плеере",prefs.large)}
             ${toggle("after","Показать следующий шаг текстом",prefs.next)}
             <h3>Для новых квестов о чистке зубов</h3>${brush(prefs.color,prefs.model)}
@@ -577,6 +581,9 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     function segments(pos){
         return Array.from({length:d.total},(_,i)=>`<i class="${i===pos?"current":i<pos?"done":""}"></i>`).join("")
     }
+    function safety(){
+        return top+'<section class="pause center"><h1>Позови взрослого</h1><p>Для этого дела нужна помощь взрослого. Выберите другую задачу.</p></section>'
+    }
     function player(){
         if(d.paused)return `<section class="pause center"><i>${ic(d.paused==="help"?"help":"pause")}</i>
             <h1>${d.paused==="help"?"Позови взрослого":"Пауза"}</h1>
@@ -622,6 +629,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(d.sound){
             root.audio?.pause()
             root.audio=new Audio("data:audio/mpeg;base64,"+d.sound)
+            root.audio.volume=(prefs.volume??75)/100
+            root.audio.playbackRate=(prefs.speed??90)/100
             root.audio.play().catch(()=>{if(root.last===pageId)local()})
         }else local()
     }
@@ -641,7 +650,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const samePlayer=pageId===root.last && d.screen==="player" && q(".scene")
     if(d.screen==="preview" && d.saved && root.filter==="ready")root.filter="all"
     if(!samePlayer){
-        root.innerHTML=({home,reference,create,preview,loading,player,finale}[d.screen]||(()=>errors+back))()
+        root.innerHTML=({home,reference,create,preview,loading,player,finale,safety}[d.screen]||(()=>errors+back))()
         if(d.screen!=="reference"||d.phase!=="render")delete root.scalingName
         if(q("#pointTarget"))showPoint()
         if(q(".grid"))updateGrid()
@@ -783,7 +792,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(a==="inspect")return inspectStep(Number(el.closest("article").dataset.index))
         if(a==="prevPic"||a==="nextPic")return inspectStep(Number(q(".inspect").dataset.index)+(a==="nextPic"?1:-1))
         if(a==="settings"){
-            const prefs={voice:q("#voice").value,reward:q("#reward").value,symbols:q("[name=format]:checked").value==="symbols",calm:q("#calm").checked,large:q("#large").checked,
+            const prefs={volume:Number(q("#volume").value),speed:Number(q("#speed").value),voice:q("#voice").value,reward:q("#reward").value,symbols:q("[name=format]:checked").value==="symbols",calm:q("#calm").checked,large:q("#large").checked,
                 next:q("#after").checked,color:q("[name=color]:checked").value,model:q("#model").checked}
             return send(a,{tab,prefs})
         }
@@ -809,7 +818,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             return
         }
         if(a==="voice" && d.waiting)return
-        if(a==="voice" && (d.sound || !d.enabled)){
+        if(a==="voice" && (d.sound || !d.enabled || !navigator.onLine)){
             q(".voiceStatus").textContent=""
             return say()
         }

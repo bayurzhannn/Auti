@@ -80,7 +80,7 @@ def row(step):
 
 def label(step):
     keys = ("text", "tags", "image_prompt", "seed", "source", "color", "model", "room",
-            "setting", "reviewed", "clip", "clip_reviewed")
+            "setting", "safety_note", "final", "reviewed", "clip", "clip_reviewed")
     return {**{k: step[k] for k in keys if k in step}, "symbols": ss.symbols}
 
 
@@ -178,6 +178,11 @@ def open_quest(choice):
 
 def create(event):
     ss.title, ss.details = event["title"].strip(), event["details"].strip()
+    from validation import risk
+    if risk(ss.title + " " + ss.details):
+        ss.screen = "safety"
+        ss.title, ss.details = "", ""
+        return
     validate_task(ss.title, ss.details)
     example = demo.find(ss.title)
     ss.room = event.get("room", "")

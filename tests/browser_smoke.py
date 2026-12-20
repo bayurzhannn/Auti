@@ -23,7 +23,8 @@ import generator, matcher, image_gen, demo, reference
 def plan(messages, sample):
     time.sleep(.1)
     task = json.loads(messages[1]["content"])["task"]
-    return json.dumps({"steps": demo.steps(task)})
+    steps = demo.steps(task)
+    return json.dumps({"setting":"One familiar place in daylight.", "steps":[dict(s,safety_note="",final=i==len(steps)-1) for i,s in enumerate(steps)]})
 
 
 def generate(prompt, seed, timeout):

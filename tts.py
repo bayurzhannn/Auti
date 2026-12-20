@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import edge_tts
 
 import workspace
+from providers import Adapter
 from common import BASE_DIR, failure
 
 VOICE = os.getenv("TTS_VOICE", "ru-RU-DmitryNeural")
@@ -38,7 +39,7 @@ def speak_step(text: str) -> Path | None:
                     return path
         with TemporaryDirectory(dir=cache_dir()) as folder:
             temp = Path(folder) / "voice.mp3"
-            asyncio.run(asyncio.wait_for(_generate(text, temp), timeout=7))
+            Adapter("tts", "edge", _produce).call(text, temp)
             if temp.stat().st_size < 512:
                 raise ValueError("Empty audio")
             temp.replace(path)
@@ -46,6 +47,10 @@ def speak_step(text: str) -> Path | None:
     except Exception as exc:
         failure("Edge TTS", exc)
         return None
+
+
+def _produce(text, temp):
+    asyncio.run(asyncio.wait_for(_generate(text, temp), timeout=7))
 
 
 async def _generate(text, path):

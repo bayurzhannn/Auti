@@ -12,7 +12,7 @@ import accounts
 import workspace
 import library
 
-DEFAULTS = {"voice": "button", "next": False, "calm": True,
+DEFAULTS = {"volume": 75, "speed": 90, "voice": "button", "next": False, "calm": True,
             "color": "mint", "model": False, "large": False, "symbols": False, "reward": "star"}
 COLORS = {"mint": "turquoise", "blue": "royal blue", "pink": "bubblegum pink"}
 SUPPORT = {"alone", "hint", "together"}
@@ -27,6 +27,8 @@ def key(choice):
 
 def settings(data):
     result = {k: bool(data.get(k, v)) for k, v in DEFAULTS.items()}
+    result["volume"] = data.get("volume") if data.get("volume") in (25, 50, 75, 100) else 75
+    result["speed"] = data.get("speed") if data.get("speed") in (70, 90, 100, 110) else 90
     result["voice"] = data.get("voice") if data.get("voice") in ("off", "button", "auto") else "button"
     result["color"] = data.get("color") if data.get("color") in COLORS else "mint"
     result["reward"] = data.get("reward") if data.get("reward") in ("star", "check", "plain") else "star"

@@ -169,9 +169,11 @@ def test_llm_retries_and_requires_scenes(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY","mock")
     monkeypatch.setattr(generator, "LLM_BACKEND","groq")
     steps = demo.steps("Помыть руки")
-    chat = Mock(side_effect=["bad", json.dumps({"steps": steps})])
+    plan = dict(setting="A white sink in a quiet bathroom.", steps=[
+        dict(s, safety_note="", final=i == len(steps)-1) for i, s in enumerate(steps)])
+    chat = Mock(side_effect=["bad", json.dumps(plan)])
     monkeypatch.setattr(generator, "_chat_groq", chat)
-    assert generator.split_task("Помыть руки") == steps
+    assert generator.split_task("Помыть руки") == [dict(s, setting=plan["setting"]) for s in plan["steps"]]
     assert chat.call_count == 2
     del steps[1]["image_prompt"]
     with pytest.raises(ValueError):

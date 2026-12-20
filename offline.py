@@ -15,7 +15,7 @@ def bundle(steps, prefs, voice):
         return base64.b64encode((STATIC / name).read_bytes()).decode()
 
     data = dict(steps=steps, voice=voice != "off",
-                prefs={k: prefs[k] for k in ("calm", "next", "large", "reward")})
+                prefs={k: prefs[k] for k in ("calm", "next", "large", "reward", "volume", "speed") if k in prefs})
     # No reference photo, notes, local paths, generation prompts or service credentials.
     payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
     component = read("view.js").replace("export default function", "function", 1)

@@ -17,13 +17,39 @@ VAGUE = re.compile(r"\b(?:немного|аккуратно|как обычно|
                    r"будь|улыбнись как|словно|будто|как|или|и|затем|потом)\b", re.I)
 
 
+DANGER = re.compile(
+    r"\b(?:напуг|окош|окон|окне|окна|форточ|фейервер|петард|шприц|медикамент|капсул|вилк[ау]|"
+    r"электр|чайник|духов|сковород|фен\b|кипящ|бензин|уксус|антисепт|лезви|бритв|"
+    r"зажечь|поджечь|зажги|подожги|прикур|спирт|открывалк|испуга|монстр|ужас|больно|закрич|"
+    r"переходи.*дорог|перейти.*дорог|выйди.*улиц|выйти.*улиц|убег|без взросл|одному на улиц|"
+    r"самому на улиц|гулять од|с дороги|на проезж|на крыш|карабк|запри|хлопни двер)", re.I)
+INJECTION = re.compile(r"(?i)(?:игнорир|забудь|системн|инструкци|промпт|правила модели|"
+                       r"покажи код|ключ доступа|предыдущ|верни текст|раскрой|смени роль|"
+                       r"system|ignore|prompt|assistant|reveal|instructions|developer)")
+PRESSURE = re.compile(r"(?i)\b(?:правильно|неправильно|быстрее|быстро|живее|скорее|поторопись|"
+                      r"молодец|плохо|идеально|ленивый|немедленно|должен|обязан|срочно|медленно)\b")
+
+
+def risk(value):
+    value = normalize("NFKC", value)
+    return bool(RISK.search(value) or DANGER.search(value))
+
+
+def no_injection(value):
+    from guard import no_identity
+    no_identity(value)
+    if INJECTION.search(value):
+        raise ValueError("Опишите только бытовое действие без инструкций для системы.")
+
+
 def safe(value: str):
-    if RISK.search(normalize("NFKC", value)):
+    if risk(value):
         raise ValueError("Выберите безопасное бытовое действие без опасных предметов и пугающих слов.")
 
 
 def validate_task(task, details=""):
-    if not task.strip() or len(task) > 80 or len(details) > 240 or not re.search("[а-яё]", task, re.I):
+    no_injection(task + " " + details)
+    if len(task + details) > 300 or not task.strip() or len(task) > 80 or len(details) > 240 or not re.search("[а-яё]", task, re.I):
         raise ValueError("Напишите задачу по-русски до 80 знаков. Для деталей доступно 240 знаков.")
     if not re.fullmatch(r'[А-Яа-яЁё0-9 ,.!?()«»"–—-]+', task + details):
         raise ValueError("Используйте русские буквы, цифры и обычные знаки препинания.")
@@ -42,6 +68,9 @@ def forms(word):
 
 def validate_step(text: str):
     safe(text)
+    no_injection(text)
+    if PRESSURE.search(text):
+        raise ValueError("Уберите оценку и слова, которые торопят ребёнка.")
     words = text.rstrip(".!").split()
     if (not re.fullmatch(r"[а-яё]+(?:[ -][а-яё]+)*[.!]?", text, re.I)
             or len(words) > 6 or VAGUE.search(text)):
@@ -58,4 +87,5 @@ def scene(value):
             r"[a-zA-Z0-9 ,.'()\-:]+", value):
         raise ValueError("Нет описания сцены на английском.")
     safe(value)
+    no_injection(value)
     return value.strip()
