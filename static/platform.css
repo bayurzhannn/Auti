@@ -1,7 +1,4 @@
-@font-face{font-family:Manrope;src:url("Manrope.ttf") format("truetype");font-weight:200 800;font-display:swap}
-@font-face{font-family:Nunito;src:url("Nunito.ttf") format("truetype");font-weight:200 1000;font-display:swap}
-:root{--ink:#193a37;--muted:#506662;--brand:#126454;--border:#ccd9d4;--soft:#edf3ed;--paper:#fff;--shadow:none}
-body{margin:0;background:#f8f8f4;color:var(--ink);font:530 16px/1.5 Manrope,Arial,sans-serif}
+body{margin:0;background:#f8f8f4;color:var(--ink);font:530 16px/1.5 var(--parent-font)}
 #signin footer{margin-top:16px;text-align:center;font-size:14px}
 #signin footer a{color:var(--brand);padding:8px}
 #panel .toggle input{width:22px;min-height:22px;flex:none;accent-color:var(--brand)}
@@ -71,7 +68,7 @@ main.homePage{max-width:1680px}
 .profileRow button:last-child{width:44px;justify-content:center;padding:4px}
 .profileRow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shelf .hero{background:#f3ecdd;border:none;min-height:255px;border-radius:18px}
-.shelf .hero::after{background:url("room.png") 60% 54%/cover no-repeat;width:43%;border-radius:43% 0 0 0 / 88% 0 0 0}
+.shelf .hero::after{background:url("/art/room-960.webp") 60% 54%/cover no-repeat;width:43%;border-radius:43% 0 0 0 / 88% 0 0 0}
 .hero .kicker{margin-bottom:12px;color:#62542f;font-size:11px}
 .homePage .shelf .hero h2{font:normal clamp(28px,2.9vw,48px)/1.06 Georgia,"Times New Roman",serif;letter-spacing:-.04em}
 .shelf .hero p{margin:10px 0 18px}

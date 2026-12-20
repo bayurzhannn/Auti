@@ -1,0 +1,12 @@
+@font-face{font-family:Manrope;src:url("Manrope.ttf") format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:Nunito;src:url("Nunito.ttf") format("truetype");font-weight:200 1000;font-display:swap}
+:root{
+ --ink:#193a37;--muted:#506662;--brand:#126454;--border:#ccd9d4;--soft:#edf3ed;--paper:#fff;--shadow:none;
+ --child-ink:#183d3a;--child-muted:#45615e;--child-brand:#086d60;--child-soft:#e1f2eb;--sun:#f6bf56;
+ --child-shadow:0 5px 15px #243e3110;--child-font:Nunito,Arial,sans-serif;
+ --parent-ink:#183433;--parent-muted:#506662;--parent-brand:#156957;--parent-font:Manrope,Arial,sans-serif;
+ --radius:16px;--control:12px;--gap:12px
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

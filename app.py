@@ -45,9 +45,16 @@ def encode(path, stamp, small):
     with Image.open(path) as im:
         side = 380 if small is True else (640 if small == "review" else 1024)
         im.thumbnail((side, side))
+        rgb = im.convert("RGB")
+        for quality in (84, 70, 54, 38, 22):
+            buf = io.BytesIO()
+            rgb.save(buf, "WEBP", quality=quality, method=0)
+            if buf.tell() <= 200000:
+                return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode()
+        rgb.thumbnail((640,640))
         buf = io.BytesIO()
-        im.convert("RGB").save(buf, "JPEG", quality=92)
-        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        rgb.save(buf,"WEBP",quality=36)
+        return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 def picture(path, small=False):
@@ -848,6 +855,11 @@ def model():
                    after=ss.steps[ss.index+1]["text"] if ss.index+1 < len(ss.steps) else "",
                    image=picture(displayed(step)), voice=ss.get("voice_id"),
                    clip=clips.uri(ss.clips.get(step["id"]), step))
+        if not ss.paused:
+            for upcoming in ss.steps[ss.index+1:ss.index+5]:
+                future_path = displayed(upcoming)
+                if future_path:
+                    pool().submit(picture, future_path)
         if ss.audio:
             if not ss.audio.done():
                 out["waiting"] = True

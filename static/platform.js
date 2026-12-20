@@ -4,7 +4,7 @@ const platform = document.querySelector("#platform")
 const panel = document.querySelector("#panel")
 panel.addEventListener("close",()=>{ if(!panel.open)panel.replaceChildren() })
 const channel = "BroadcastChannel" in window ? new BroadcastChannel("neurostep") : null
-const mark = '<div class="logo"><img src="/app/static/mark.svg" alt="">Neuro<span>Step</span></div>'
+const mark = '<div class="logo"><img src="/app/static/mark.svg" width="34" height="34" alt="">Neuro<span>Step</span></div>'
 const arrow = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>'
 const failure = '<div role="alert" class="problem" hidden></div>'
 let session, active, lifetime = 0, invite = false
@@ -62,7 +62,8 @@ function welcome(register=false, note=""){
       <section class="cover">
         ${mark}
         <div class="intro">Повседневные дела<br><em>шаг за шагом</em></div>
-        <div class="still"><img alt="" src="/app/static/desk.png">
+        <div class="still"><img alt="" width="960" height="640" fetchpriority="high" src="/art/desk-960.webp"
+           srcset="/art/desk-480.webp 480w, /art/desk-960.webp 960w" sizes="(max-width:768px) 45vw, 460px">
           <svg class="trail" viewBox="0 0 245 176" aria-hidden="true">
             <path d="M-4 8C120 11 101 153 58 108S139 30 196 137" fill="none" stroke="#206453" stroke-width="3" stroke-dasharray="6 9" stroke-linecap="round"/>
             <path fill="#f3b446" stroke="#fff5d8" stroke-width="4" d="M203 107q6-11 12 1l5 12 16 2q10 3 2 11l-11 10 2 16q0 9-9 5l-13-7-15 6q-9 3-7-8l3-14-11-11q-6-8 4-10l15-1Z"/>

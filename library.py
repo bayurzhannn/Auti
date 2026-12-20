@@ -52,7 +52,9 @@ def load_task(d: Path) -> tuple[str, list[dict]]:
 
 
 def _check(d):
-    if d not in list_tasks() or d.resolve().parent != root().resolve():
+    path = d / "steps.json"
+    if (d.parent != root() or d.name.startswith(".") or d.is_symlink()
+            or d.resolve().parent != root().resolve() or path.is_symlink() or not path.is_file()):
         raise ValueError("Квест больше недоступен.")
 
 

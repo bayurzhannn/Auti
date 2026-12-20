@@ -33,7 +33,7 @@ STYLES</style>
 <script>COMPONENT
 PLAYER
 </script></body></html>"""
-    source = (source.replace("FONTDATA", resource("Nunito.ttf")).replace("STYLES", read("style.css"))
+    source = (source.replace("FONTDATA", resource("Nunito.ttf")).replace("STYLES", ":root"+read("theme.css").split(":root",1)[1]+read("style.css").replace('url("/art/desk-960.webp")', "none"))
               .replace("COMPONENT", component).replace("PLAYER", read("offline.js"))
               .replace("PAYLOAD", payload))
     return (source + "\n<!-- Nunito\n" + read("OFL.txt").replace("--", "—") + "\n-->").encode("utf8")

@@ -16,3 +16,10 @@ logs/
 
 instance/
 *.sqlite3*
+node_modules/
+reports/
+.coverage*
+.mypy_cache/
+coverage.xml
+.venv-*/
+*.zip

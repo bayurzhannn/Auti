@@ -1,12 +1,12 @@
 /* Parent workspace. Dedicated typography, navigation and controls, independent of the player. */
 main:not(.playerPage,.finalePage){
- --ink:#183433;--muted:#566c69;--soft:#e1eeea;--brand:#156957;--border:#d9e2df;--shadow:none;
- font:530 16px/1.5 Manrope,Arial,sans-serif;letter-spacing:-.01em
+ --ink:var(--parent-ink);--muted:var(--parent-muted);--brand:var(--parent-brand);--shadow:none;
+ font:530 16px/1.5 var(--parent-font);letter-spacing:-.01em
 }
 main:not(.playerPage,.finalePage) :is(h1,h2,h3,.logo,strong){font-weight:780;letter-spacing:-.035em}
 main:not(.playerPage,.finalePage) h1{font-size:34px}
 main:not(.playerPage,.finalePage) :is(button,label,input,select){font-weight:670}
-main:not(.playerPage,.finalePage) button{font-size:15px;border-radius:12px}
+main:not(.playerPage,.finalePage) button{font-size:15px;border-radius:var(--control)}
 main:not(.playerPage,.finalePage) .primary{background:#126755;box-shadow:none}
 main:not(.playerPage,.finalePage) .primary:enabled:hover{background:#104d42}
 main:not(.playerPage,.finalePage) :is(input,select){font-size:16px;border-radius:11px;min-height:50px}
@@ -35,14 +35,14 @@ main.homePage{max-width:1520px;padding:0}
 .shelf .page{padding-top:10px}
 .shelf .hero{border:1px solid #e5decb;background:#f2ebdb;min-height:242px;padding:30px 4.2%;border-radius:20px}
 .shelf .hero::after{content:"";position:absolute;z-index:-1;right:0;top:0;bottom:0;width:min(63%,448px);
- background:linear-gradient(to right,#f2ebdb,transparent 48%),url("room.png") right 51% / auto 124% no-repeat}
+ background:linear-gradient(to right,#f2ebdb,transparent 48%),url("/art/room-960.webp") right 51% / auto 124% no-repeat}
 .shelf .hero::before{display:none}
 .shelf .hero>div{position:relative;width:57%}
 .shelf .hero h2{font-size:clamp(24px,2.18vw,32px);line-height:1.18;letter-spacing:-.035em}
 .shelf .hero p{font-size:16px;line-height:1.55;font-weight:520;max-width:420px;color:#42534e;margin:11px 0 22px}
 .shelf .hero button{gap:10px;min-height:48px;padding:10px 19px}
 .shelf .hero .icon{width:20px}
-.shelf .catalog{display:flex;border-bottom:1px solid #d6dfd8;justify-content:space-between;align-items:center;gap:12px;margin:26px 0 23px}
+.shelf .catalog{display:flex;border-bottom:1px solid #d6dfd8;justify-content:space-between;align-items:center;gap:var(--gap);margin:26px 0 23px}
 .shelf .filters{gap:26px}
 .shelf .filters button{min-height:48px;border:0;border-bottom:3px solid transparent;padding:6px 1px 13px;border-radius:0;
  background:transparent;color:var(--muted);margin-bottom:-1px}
@@ -75,7 +75,7 @@ main.homePage{max-width:1520px;padding:0}
 .editor p,.reference>p,.proof>p{font-size:16px}
 .editor .fields label{font-size:14px}.editor .fields .link{font-size:14px}
 .editor article{border-color:#dce4df}
-.editor .thumbnail{border-radius:12px}
+.editor .thumbnail{border-radius:var(--control)}
 .editor .setup{padding:22px}
 .setup label,.setup legend,.chooseRef label,.chooseRef legend{font-weight:700;font-size:15px}
 .editor .actions .primary{font-size:17px}
@@ -89,13 +89,13 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 .drop .icon{width:58px;height:58px;padding:13px;background:white;border-radius:16px;margin-bottom:10px}
 .drop b{font-size:19px;font-weight:750}
 .refPhoto small{font-size:14px;font-weight:550}
-.localNote{display:flex;gap:12px;margin-top:15px;color:var(--muted);font-size:14px;max-width:500px}
+.localNote{display:flex;gap:var(--gap);margin-top:15px;color:var(--muted);font-size:14px;max-width:500px}
 .localNote .icon{color:var(--brand)}
 .sampleArea{background:#eaece6;border-radius:17px;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .sampleArea img{width:auto;max-width:100%;max-height:min(62dvh,610px);cursor:crosshair}
 .chooseRef{padding:23px}
 .methods{margin:22px 0}
-.methods label{display:flex;align-items:flex-start;gap:12px;padding:15px;border-radius:12px;cursor:pointer;border:1px solid var(--border);background:#fff}
+.methods label{display:flex;align-items:flex-start;gap:var(--gap);padding:15px;border-radius:var(--control);cursor:pointer;border:1px solid var(--border);background:#fff}
 .methods legend{margin-bottom:8px}
 .methods label+label{margin-top:8px!important}
 .methods label:has(:checked){border:1px solid #428472;background:#f1f8f4;box-shadow:0 0 0 1px #428472}
@@ -107,12 +107,12 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 .samples p{margin-bottom:12px}
 .samples h3{font-size:17px}
 .sampleRow{display:flex;gap:8px}
-.sampleRow>div{flex:1;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;border-radius:12px;border:1px solid var(--border);padding-left:8px}
+.sampleRow>div{flex:1;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;border-radius:var(--control);border:1px solid var(--border);padding-left:8px}
 .sampleRow .picked{box-shadow:0 0 0 1px var(--brand);border-color:var(--brand)}
 .sampleRow button.link{font-size:14px!important;min-height:48px;padding:3px 5px}
 .samples .sampleRow input[type=color]{cursor:pointer;width:30px;height:30px;min-height:0;padding:0;border:0;border-radius:50%;overflow:hidden;margin:0}
 .sampleRow input::-webkit-color-swatch-wrapper{padding:0}.sampleRow input::-webkit-color-swatch{border:1px solid #0002;border-radius:50%}
-.permission{margin:16px 0;background:#fff4dd;border-radius:12px;padding:15px}
+.permission{margin:16px 0;background:#fff4dd;border-radius:var(--control);padding:15px}
 .permission p{margin-bottom:8px}
 .permission .toggle{font-size:14px}
 .working{margin:70px auto;padding:42px;max-width:640px;text-align:center}
@@ -146,7 +146,7 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
  .rail .logo{font-size:22px!important}
  .shelf{padding-inline:26px}.shelf .grid{gap:16px}
  .shelf .hero>div{width:56%}
- .shelf .hero::after{width:54%;background-image:linear-gradient(to right,#f2ebdb,transparent 47%),url("room.png")}
+ .shelf .hero::after{width:54%;background-image:linear-gradient(to right,#f2ebdb,transparent 47%),url("/art/room-960.webp")}
  .shelf .desc{padding:14px 13px}.shelf .desc strong{font-size:16px}
  .shelf .desc i{display:none}
  .shelf .split{grid-template-columns:1fr}
@@ -172,7 +172,7 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
  .rail nav{grid-area:2/1/3/3;justify-content:space-between}
  .rail nav button{flex:1;justify-content:center}
  .shelf .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- .libraryHead{display:grid;grid-template-columns:1fr auto;gap:12px;margin-bottom:18px}
+ .libraryHead{display:grid;grid-template-columns:1fr auto;gap:var(--gap);margin-bottom:18px}
  .libraryHead .search{grid-column:1/3;grid-row:2;width:100%}
  .libraryHead .primary{grid-column:2;grid-row:1}
  .shelf .hero>div{width:62%}
@@ -190,7 +190,7 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
  .shelf .hero>div{width:63%}.shelf .hero h2{font-size:21px}
  .shelf .hero p{font-size:14px;line-height:1.42;margin:8px 0 13px}
  .shelf .hero .primary{font-size:14px;padding:8px 13px;min-height:44px}
- .shelf .hero::after{background-position:center,66% center;width:45%;background-image:linear-gradient(to right,#f2ebdb 0%,transparent 38%),url("room.png")}
+ .shelf .hero::after{background-position:center,66% center;width:45%;background-image:linear-gradient(to right,#f2ebdb 0%,transparent 38%),url("/art/room-960.webp")}
  .shelf .catalog{margin:13px 0 15px}
  .shelf .filters{width:100%;gap:0}.shelf .filters button{font-size:14px;min-height:44px;padding-bottom:6px}
  .amount{display:none}.shelf .grid{gap:14px 10px}
@@ -237,9 +237,9 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 }
 .shotTips{margin-top:20px;border-top:1px solid var(--border);padding-top:18px}
 .shotTips p,.sourceProof p,.offlineNote{font-size:15px;line-height:1.5;font-weight:530;margin:9px 0 16px}
-.offlineNote{background:#f5f3eb;padding:13px 15px;border-radius:12px;margin-top:16px}
+.offlineNote{background:#f5f3eb;padding:13px 15px;border-radius:var(--control);margin-top:16px}
 .sourceProof{display:flex;gap:24px;align-items:center;margin:20px 0 26px}
-.sourceProof img{max-height:155px;width:auto;max-width:32%;object-fit:contain;border-radius:12px}
+.sourceProof img{max-height:155px;width:auto;max-width:32%;object-fit:contain;border-radius:var(--control)}
 .sourceProof div{max-width:680px}
 .sourceProof small{font-size:15px;color:var(--brand);font-weight:750}
 .sourceProof p{margin:6px 0}
@@ -256,10 +256,10 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 .faucetEdit small{font-size:15px;line-height:1.4}
 .chooseRef .toggle:has(#teachingModel){margin:18px 0}
 .faucetEdit .pointView{position:relative;max-width:410px;margin:12px auto}
-.pointView img{display:block;cursor:crosshair;width:100%;border-radius:12px}
+.pointView img{display:block;cursor:crosshair;width:100%;border-radius:var(--control)}
 #tapMarker{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:3px solid white;box-shadow:0 0 0 3px #095750;width:22px;height:22px;pointer-events:none}
 @media(max-width:620px){
- .compareScenes{grid-template-columns:1fr;gap:12px}
+ .compareScenes{grid-template-columns:1fr;gap:var(--gap)}
  .compareScenes figure img{height:min(33dvh,73vw)}
  .compareScenes figure+figure img{height:18dvh}
  .proofZoom p{font-size:18px;margin:10px 0}
@@ -272,7 +272,7 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 }
 @media(max-width:760px){
  .heroButtons{gap:3px}
- .sourceProof{gap:12px;align-items:flex-start}
+ .sourceProof{gap:var(--gap);align-items:flex-start}
  .sourceProof img{margin-top:4px}
  .sourceProof p,.sourceProof small{font-size:14px}
  .proofGrid.six{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -285,7 +285,7 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
  .heroButtons .link svg{display:none}
 }
 .cameraRow{display:none;margin:12px 0 0}
-.photoNote{font-size:15px;line-height:1.5;color:#284e48;background:#edf5f0;border-radius:12px;padding:15px;margin:15px 0 10px}
+.photoNote{font-size:15px;line-height:1.5;color:#284e48;background:#edf5f0;border-radius:var(--control);padding:15px;margin:15px 0 10px}
 .reviewActions{flex-wrap:wrap;gap:8px}
 .reviewActions .primary{padding-inline:22px}
 @media(pointer:coarse){.cameraRow{display:block}}

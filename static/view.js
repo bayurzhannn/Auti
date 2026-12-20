@@ -298,7 +298,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                     <div>${[[82,"Меньше"],[100,"Авто"],[118,"Крупнее"]].map(([value,label])=>
                         btn("ref_scale",label,"",`data-percent="${value}" aria-pressed="${d.actionScale===value}"`)).join("")}</div></div>`:""}
                 <div class="proofGrid${d.series.length===6?" six":""}">${d.series.map((s,i)=>`<div class="proofCard">
-                    ${s.image?btn("zoom",`<img src="${s.image}" alt="${esc(s.text)}">${ic("search")}`,"enlarge",`data-at="${i}"`):`<div class="problem">${esc(s.error)}</div>`}
+                    ${s.image?btn("zoom",`<img loading="lazy" decoding="async" src="${s.image}" alt="${esc(s.text)}">${ic("search")}`,"enlarge",`data-at="${i}"`):`<div class="problem">${esc(s.error)}</div>`}
                     <span>${s.number}. ${esc(s.text)}</span></div>`).join("")}</div>
                 ${d.kept?`<p class="note">Сохранили без изменений ${count(d.kept)} с вашими фото и видео.</p>`:""}
                 ${d.failed?`<div class="paper tryAgain"><h2>Не все кадры готовы</h2><p>Исходный квест не изменён. Можно повторить только недостающие кадры или вернуться к настройкам.</p>
@@ -454,7 +454,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const message=term?"По этому запросу квестов нет.":filter==="star"?"Нажмите на сердечко рядом с любимым квестом.":"Здесь появятся ваши сохранённые квесты."
         q(".grid").innerHTML=filtered.map(c=>{
             const star=d.stars.includes(c.id), pos=d.resume[c.id]
-            return `<div class="tile">${btn("open",`<span class="art${c.symbol?" symbol":""}"><img alt="" src="${c.image}">${pos?`<b>Продолжить с шага ${pos+1}</b>`:""}</span>
+            return `<div class="tile">${btn("open",`<span class="art${c.symbol?" symbol":""}"><img loading="lazy" decoding="async" alt="" src="${c.image}">${pos?`<b>Продолжить с шага ${pos+1}</b>`:""}</span>
                 <span class="desc"><span><strong>${esc(c.title)}</strong><small>${ic("stack")}${count(c.count)}${c.saved?" · Мой квест":""}</small></span>
                 <i>${ic("right")}</i></span>`,"quest",`data-choice="${esc(c.id)}"`)}
                 ${btn("star",ic("heart"),"heart",`aria-pressed="${star}" data-choice="${esc(c.id)}" ${attr(star?"Убрать из избранного":"В избранное")}`)}</div>`
@@ -469,12 +469,12 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <div class="split"><div class="paper schedule">
             ${plan.length?btn("day_pdf",ic("print")+"Распечатать план","link printPlan"):""}
             ${plan.length?plan.map((c,i)=>`<div class="task ${d.done.includes(c.id)?"done":""}" data-index="${i}">
-                ${btn("open",`<b>${d.done.includes(c.id)?ic("check"):i+1}</b><img alt="" src="${c.image}"><span>${esc(c.title)}
+                ${btn("open",`<b>${d.done.includes(c.id)?ic("check"):i+1}</b><img loading="lazy" decoding="async" alt="" src="${c.image}"><span>${esc(c.title)}
                 <small>${d.done.includes(c.id)?"Готово":d.resume[c.id]?"Продолжить с шага "+(1+d.resume[c.id]):count(c.count)}</small></span>`,"go",`data-choice="${esc(c.id)}"`)}
                 <div class="sort">${iconBtn("earlier","up","Выше",!i)}${iconBtn("later","down","Ниже",i===plan.length-1)}${iconBtn("drop","close","Убрать из плана")}</div></div>`).join("")
                 :`<div class="start"><i>${ic("sun")}</i><h2>Начнём с утра</h2><p>Заправить кровать, помыть руки, позавтракать и почистить зубы.</p>${btn("morning",ic("plus")+"Добавить утренние дела","primary")}</div>`}
             ${plan.length?(remaining.length?btn("open",ic("play")+"Открыть следующий квест","primary fill",`data-choice="${esc(remaining[0].id)}"`):`<p class="notice">Все дела на сегодня выполнены!</p>`):""}</div>
-            <aside class="paper"><h2>Добавить в план</h2>${list.length?list.map(c=>btn("append",`<img alt="" src="${c.image}">${esc(c.title)}${ic("plus")}`,"pick",`data-choice="${esc(c.id)}"`)).join(""):"<p>Все квесты уже в плане.</p>"}</aside></div></section>`
+            <aside class="paper"><h2>Добавить в план</h2>${list.length?list.map(c=>btn("append",`<img loading="lazy" decoding="async" alt="" src="${c.image}">${esc(c.title)}${ic("plus")}`,"pick",`data-choice="${esc(c.id)}"`)).join(""):"<p>Все квесты уже в плане.</p>"}</aside></div></section>`
     }
     function observations(){
         const completed=d.done.map(cardById).filter(Boolean)
@@ -523,7 +523,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
 
     function list(){
         return rows.map((s,i)=>`<article data-index="${i}">
-            <div class="thumbnail">${s.image?btn("inspect",`<img src="${s.image}" alt="${esc(s.text)}">${ic(s.clip?"play":"search")}`,"enlarge",attr("Увеличить шаг "+(i+1))):ic("photo")}</div>
+            <div class="thumbnail">${s.image?btn("inspect",`<img loading="lazy" decoding="async" src="${s.image}" alt="${esc(s.text)}">${ic(s.clip?"play":"search")}`,"enlarge",attr("Увеличить шаг "+(i+1))):ic("photo")}</div>
             <div class="fields"><label>Шаг ${i+1}<input maxlength="85" value="${esc(s.text)}" placeholder="Напишите одно действие"></label>
             ${s.missing?'<strong class="warn">Нужна картинка</strong>':""}
             <div class="buttons">${btn("upload",ic("photo")+"Своё фото","link")}
@@ -685,6 +685,11 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             a.click()
         }
         if(pageId!==root.last || d.error){
+            const heading=q("h1")
+            if(heading && root.last && d.screen!=="loading"){
+                heading.tabIndex=-1
+                heading.focus({preventScroll:true})
+            }
             root.scrollIntoView({block:"start"})
             if(d.error)q(".error")?.scrollIntoView({block:"center"})
         }

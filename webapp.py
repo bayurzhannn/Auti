@@ -26,7 +26,11 @@ import maintenance
 import asyncio
 import guard
 from html import escape
-from starlette.responses import HTMLResponse
+from starlette.responses import HTMLResponse, Response
+from starlette.middleware.gzip import GZipMiddleware
+from functools import lru_cache
+from io import BytesIO
+from PIL import Image
 import workspace
 from common import BASE_DIR, failure
 
@@ -290,6 +294,24 @@ async def api(request):
         return JSONResponse({"error": "Не удалось выполнить запрос. Повторите попытку."}, 503)
 
 
+@lru_cache(maxsize=4)
+def cover(filename):
+    # Only public artwork. Never resolve request paths under a media directory.
+    name, width = filename.removesuffix(".webp").split("-")
+    with Image.open(STATIC / (name+".png")) as image:
+        image.thumbnail((int(width), int(width)))
+        output = BytesIO()
+        image.convert("RGB").save(output, "WEBP", quality=78)
+        return output.getvalue()
+
+
+async def artwork(request):
+    filename = request.path_params["filename"]
+    if filename not in {"desk-480.webp", "desk-960.webp", "room-480.webp", "room-960.webp"}:
+        return Response(status_code=404)
+    return Response(await run_in_threadpool(cover, filename), media_type="image/webp")
+
+
 async def index(request):
     return FileResponse(STATIC / "index.html")
 
@@ -306,7 +328,8 @@ async def health(request):
 
 site = Starlette(lifespan=lifespan, routes=[
     Route("/privacy", legal), Route("/terms", legal), Route("/", index), Route("/health", health), Route("/api/{op}", api, methods=["POST"]),
-    Mount("/app/static", StaticFiles(directory=STATIC)),
+    Route("/art/{filename}", artwork),
+    Mount("/app/static", GZipMiddleware(StaticFiles(directory=STATIC))),
 ])
 
 
