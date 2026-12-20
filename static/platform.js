@@ -130,14 +130,63 @@ function modal(title, html, dismiss=true){
 
 function profile(){
     modal("Мой аккаунт", `<p id="identity"></p>
+      ${active.organizer?'<button type="button" class="fill primary" data-account="report">Кабинет организатора</button>':""}
       <button type="button" class="fill" data-account="feedback">Оставить отзыв о пилоте</button>
       <button type="button" class="fill" data-account="password">Сменить пароль</button>
       <button type="button" class="fill quiet" data-account="logout">Выйти из аккаунта</button>`)
     panel.querySelector("#identity").textContent = active.login
 }
 
+async function report(){
+    modal("Пилот",'<p role="status">Собираем отчёт…</p>')
+    const version = lifetime
+    try{
+        const data = await api("report")
+        if(version!==lifetime || !panel.open)return
+        modal("Пилот", `
+            <p>За последние 7 дней, включая сегодня. Аккаунты организаторов исключены из статистики.</p>
+            <dl class="metrics">
+                <div><dt>Всего семей</dt><dd>${data.total}</dd></div>
+                <div><dt>Семей с завершённым квестом</dt><dd>${data.active}</dd></div>
+                <div><dt>Завершено квестов</dt><dd>${data.completed}</dd></div>
+            </dl>
+            ${data.invitation?'<button type="button" class="primary fill" id="invite">Получить код приглашения</button><div role="status" id="code"></div>':""}
+            <h3>Последние отзывы</h3>
+            <div id="responses"></div>`)
+        const notes = panel.querySelector("#responses")
+        if(!data.notes.length)notes.textContent="Здесь появятся сообщения от участников."
+        const labels={issue:"Трудность",idea:"Идея",success:"Что помогло"}
+        for(const item of data.notes){
+            const title=document.createElement("strong")
+            title.textContent=labels[item.topic]+" · "+item.day
+            const comment=document.createElement("p")
+            comment.textContent=item.comment
+            notes.append(title,comment)
+        }
+        const inviteButton=panel.querySelector("#invite")
+        if(inviteButton)inviteButton.onclick=async()=>{
+            inviteButton.disabled=true
+            const code=panel.querySelector("#code")
+            try{
+                const result=await api("invite")
+                code.textContent="Одно приглашение на 7 дней. Передайте код лично взрослому."
+                const field=document.createElement("input")
+                field.readOnly=true
+                field.value=result.code
+                field.setAttribute("aria-label","Код приглашения")
+                code.append(field)
+                field.select()
+            }catch(error){code.textContent=message(error)}
+            finally{inviteButton.disabled=false}
+        }
+    }catch(error){
+        if(version===lifetime && panel.open)modal("Отчёт недоступен","<p>Проверьте соединение и права организатора.</p>")
+    }
+}
+
 function account(action){
     if(action==="profile")return profile()
+    if(action==="report")return report()
     const [title,html,button] = {
         logout:["Выйти из аккаунта?", "<p>Сохранённые квесты останутся в кабинете.</p>", "Выйти"],
         unlock:["Родителю", '<p>Чтобы вернуться в кабинет, введите пароль взрослого.</p>'+password("password","Пароль"), "Вернуться"],

@@ -3,6 +3,8 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import json
 from http.cookies import SimpleCookie
+import sqlite3
+from zipfile import ZipFile
 
 import pytest
 
@@ -11,6 +13,7 @@ import app
 import family
 import image_gen
 import library
+import manage
 import tts
 import webapp
 import workspace
@@ -193,3 +196,54 @@ def test_concurrent_profiles():
         with workspace.bind(owner, {}):
             records = family.summary(family.read())["records"]
             assert list(records) == [str(n)] and records[str(n)]["complete"] == 10
+
+
+def test_report_requires_explicit_role_and_omits_family_identifiers():
+    owner, family_user = Client(), Client()
+    owner.register("organizer")
+    family_user.register("private-login")
+    owner.call("report", 403)
+    owner.call("invite", 403)
+    family_user.call("feedback", topic="success", comment="Помогло")
+    row = accounts.lookup("private-login")
+    with workspace.bind(row["id"], {}):
+        family.change("complete", "private-quest")
+    manage.set_role(accounts.lookup("organizer"), True)
+    owner.call("report", 401)
+    owner.call("login", login="organizer", password=SECRET)
+    assert owner.call("view")["view"]["organizer"]
+    report = owner.call("report")
+    assert report["total"] == report["completed"] == report["active"] == 1
+    assert report["notes"][0]["comment"] == "Помогло"
+    assert "private-" not in json.dumps(report) and row["id"] not in json.dumps(report)
+    accounts.child_lock(owner.key(), True)
+    owner.call("report", 403)
+
+
+def test_private_import_and_restorable_backup(tmp_path):
+    old = library.save_task("Утро", [dict(text="Возьми щётку")])
+    family.change("star", family.key(old))
+    (old / ".secret").write_text("skip")
+    (library.LIBRARY / ".deleted-test").mkdir()
+    client = Client()
+    client.register("owner")
+    row = accounts.lookup("owner")
+    assert manage.import_legacy(row) == 1 and old.exists()
+    with pytest.raises(accounts.Problem):
+        manage.import_legacy(row)
+    with workspace.bind(row["id"], {}):
+        assert family.read()["stars"] == [family.key(old)]
+        assert library.load_task(library.list_tasks()[0])[0] == "Утро"
+    client.call("login", login="owner", password=SECRET)
+    accounts.invite()
+    with ZipFile(manage.backup()) as saved:
+        assert sum(name.endswith("/steps.json") for name in saved.namelist()) == 1
+        assert not any(".deleted" in name or ".secret" in name for name in saved.namelist())
+        path = saved.extract("neurostep.sqlite3", tmp_path)
+    db = sqlite3.connect(path)
+    try:
+        assert db.execute("SELECT count(*) FROM families").fetchone()[0] == 1
+        assert not db.execute("SELECT * FROM sessions").fetchone()
+        assert not db.execute("SELECT * FROM invitations").fetchone()
+    finally:
+        db.close()

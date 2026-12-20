@@ -16,6 +16,7 @@ from starlette.staticfiles import StaticFiles
 
 import accounts
 import app as controller
+import pilot
 import workspace
 from common import BASE_DIR, failure
 
@@ -145,6 +146,15 @@ def operate(op, key, data, address):
         if op == "feedback":
             accounts.feedback(user["family"], text(data, "topic"), text(data, "comment", 1000))
             return JSONResponse({"ok": True})
+        if op in ("report", "invite"):
+            if not user["organizer"]:
+                raise accounts.Problem("Доступ разрешён только организатору.", 403)
+            if op == "report":
+                return JSONResponse(pilot.report(bool(ORIGIN)))
+            if not ORIGIN:
+                raise accounts.Problem("Для локальной регистрации приглашение не требуется.")
+            accounts.throttle("invites:" + user["family"], 30)
+            return JSONResponse({"code": accounts.invite()})
         raise accounts.Problem("Такого действия нет.", 404)
 
     result = {}
@@ -162,6 +172,7 @@ def operate(op, key, data, address):
             result.pop(field, None)
     elif not child:
         result["login"] = user["login"]
+        result["organizer"] = bool(user["organizer"])
     return JSONResponse({"signedIn": True, "session": marker, "view": result})
 
 

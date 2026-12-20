@@ -57,6 +57,9 @@ def init():
         CREATE INDEX IF NOT EXISTS session_family ON sessions(family);
         CREATE TABLE IF NOT EXISTS limits (bucket TEXT PRIMARY KEY, until INTEGER, attempts INTEGER);
         CREATE TABLE IF NOT EXISTS invitations (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS organizers (
+          family TEXT PRIMARY KEY REFERENCES families(id) ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS feedback (
           id INTEGER PRIMARY KEY, family TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
           sent INTEGER NOT NULL, topic TEXT NOT NULL, comment TEXT NOT NULL
@@ -160,7 +163,8 @@ def authenticate(login, password):
 def session(key):
     now = int(time.time())
     with database() as db:
-        user = db.execute("""SELECT s.family, s.child, s.touched, f.login FROM sessions s
+        user = db.execute("""SELECT s.family, s.child, s.touched, f.login,
+            EXISTS(SELECT 1 FROM organizers WHERE family=s.family) AS organizer FROM sessions s
             JOIN families f ON f.id=s.family WHERE s.digest=? AND s.touched>? AND s.created>?""",
                           (key, now-IDLE, now-LIFETIME)).fetchone()
         if user and now - user["touched"] >= 60:

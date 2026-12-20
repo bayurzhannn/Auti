@@ -43,6 +43,14 @@ main.welcome .access h1{font-size:clamp(29px,2.6vw,42px);margin-top:15px;letter-
 #panel .line button{font-size:26px;width:44px;min-height:44px}
 #panel .fill:not(.primary){border-radius:12px;font-size:15px;min-height:50px;margin-top:10px;font-weight:680}
 #identity{overflow-wrap:anywhere}
+#panel:has(.metrics){width:min(560px,94vw)}
+.metrics{margin:14px 0 0;padding:4px 18px;background:#eef4ed;border-radius:16px}
+.metrics div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0}
+.metrics div+div{border-top:1px solid #d2ded4}
+.metrics dd{margin:0;font-size:22px;font-weight:760}
+#responses p{white-space:pre-wrap;overflow-wrap:anywhere}
+#responses strong{font-size:14px}
+#code:not(:empty){margin-top:12px}
 #panel h2{font-size:24px;letter-spacing:-.04em}
 main.homePage{max-width:1680px}
 .homePage .rail{background:#173f39;color:#fffdf5;border:0;overflow:auto}
