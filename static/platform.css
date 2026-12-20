@@ -46,6 +46,7 @@ main.welcome .access h1{font-size:clamp(29px,2.6vw,42px);margin-top:15px;letter-
 #panel .line{margin-bottom:16px}
 #panel .line button{font-size:26px;width:44px;min-height:44px}
 #panel .fill:not(.primary){border-radius:12px;font-size:15px;min-height:50px;margin-top:10px;font-weight:680}
+.recycle{margin-top:30px}.recycle summary{padding:16px;cursor:pointer}.recycle button{margin-top:10px}
 #identity{overflow-wrap:anywhere}
 #panel:has(.metrics){width:min(560px,94vw)}
 .metrics{margin:14px 0 0;padding:4px 18px;background:#eef4ed;border-radius:16px}

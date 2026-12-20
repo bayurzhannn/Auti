@@ -148,6 +148,9 @@ function profile(){
       <button type="button" class="fill" data-account="feedback">Оставить отзыв о пилоте</button>
       <button type="button" class="fill" data-account="privacy">PIN и защита фото</button>
       <button type="button" class="fill" data-account="password">Сменить пароль</button>
+      <button type="button" class="fill" data-account="ticket">Проверка файлов по тикету</button>
+      ${active.organizer?'<button type="button" class="fill" data-account="support-check">Проверить тикет</button>':""}
+      <button type="button" class="fill quiet" data-account="erase">Удалить аккаунт</button>
       <button type="button" class="fill quiet" data-account="logout">Выйти из аккаунта</button>`)
     panel.querySelector("#identity").textContent = active.login
 }
@@ -204,6 +207,9 @@ function account(action){
     if(action==="report")return report()
     const [title,html,button] = {
         logout:["Выйти из аккаунта?", "<p>Сохранённые квесты останутся в кабинете.</p>", "Выйти"],
+        ticket:["Разрешить проверку?",'<p>Организатор сможет один раз проверить целостность файлов в течение часа. Он увидит только количество проверенных файлов и ошибок. Передайте код лично.</p>'+password("password","Пароль"),"Создать тикет"],
+        "support-check":["Проверка файлов",'<label>Код тикета<input name="ticket" required></label>',"Проверить"],
+        erase:["Удалить аккаунт?",'<p>Квесты, фотографии, история и отзывы будут удалены без возможности восстановления. Плановые резервные копии хранятся до 28 дней.</p><label>Впишите свой логин<input name="confirm" required></label>'+password("password","Пароль"),"Удалить безвозвратно"],
         privacy:["PIN и защита фото",password("password","Пароль взрослого")+`
           <label>Новый PIN для выхода из занятия<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" placeholder="6 цифр. Можно оставить пустым" autocomplete="off"></label>
           <label class="toggle"><input type="checkbox" name="local" ${active.local?"checked":""}>Обрабатывать фото только на сервере NeuroStep</label>
@@ -224,6 +230,12 @@ function account(action){
         event.preventDefault()
         submit(form,action,body=>{
             if(action==="feedback")return modal("Спасибо за отзыв",'<p>Сообщение сохранено для организатора пилота.</p>')
+            if(action==="ticket"){
+                modal("Код тикета",'<input readonly aria-label="Код тикета">')
+                panel.querySelector("input").value=body.code
+                return
+            }
+            if(action==="support-check")return modal("Проверка завершена",`<p>Проверено файлов — ${body.files}. Ошибок — ${body.damaged}.</p>`)
             if(action==="privacy")return boot()
             if(action==="unlock"){
                 panel.close()

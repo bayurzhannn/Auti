@@ -17,6 +17,9 @@ from starlette.staticfiles import StaticFiles
 import accounts
 import app as controller
 import pilot
+import registry
+import maintenance
+import asyncio
 import guard
 from html import escape
 from starlette.responses import HTMLResponse
@@ -39,7 +42,12 @@ async def lifespan(app):
         if parsed.scheme != "https" or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username:
             raise RuntimeError("NEUROSTEP_ORIGIN must be an HTTPS origin")
     accounts.init()
-    yield
+    registry.migrate()
+    job = asyncio.create_task(maintenance.supervise())
+    try:
+        yield
+    finally:
+        job.cancel()
 
 
 def discard(state):
@@ -153,6 +161,17 @@ def operate(op, key, data, address):
     elif op != "view":
         if child:
             raise accounts.Problem("Вернуться в кабинет может взрослый.", 403)
+        if op in ("erase", "ticket"):
+            accounts.verify_adult(user, text(data, "password"))
+            if op == "ticket":
+                return JSONResponse({"code": registry.ticket(user["family"])})
+            if text(data, "confirm") != user["login"]:
+                raise accounts.Problem("Введите точный логин, чтобы подтвердить удаление.")
+            screen(key, remove=True)
+            registry.erase(user["family"])
+            return signed_out()
+        if op == "support-check":
+            return JSONResponse(registry.inspect_ticket(user["family"], text(data, "ticket")))
         if op == "privacy":
             accounts.verify_adult(user, text(data, "password"))
             guard.configure(user["family"], text(data, "pin"), data.get("local") is not False,

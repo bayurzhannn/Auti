@@ -8,7 +8,18 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
+if os.getenv("NEUROSTEP_STAGE", "dev") == "dev":
+    load_dotenv(BASE_DIR / ".env")
+else:
+    if not os.getenv("NEUROSTEP_ORIGIN") or not os.getenv("PRIVACY_CONTACT") or not os.getenv("CLAMD_HOST"):
+        raise RuntimeError("Configure HTTPS, the privacy contact and ClamAV before deployment")
+    if os.getenv("ENCRYPTED_STORAGE_VERIFIED") != "true":
+        raise RuntimeError("Verify the encrypted data mount before deployment")
+    for name in ("OPENAI_API_KEY", "HF_TOKEN", "POLLINATIONS_API_KEY", "GROQ_API_KEY"):
+        if os.getenv(name):
+            raise RuntimeError("Use mounted secrets outside development")
+        if os.getenv(name + "_FILE"):
+            os.environ[name] = Path(os.environ[name + "_FILE"]).read_text("utf8").strip()
 log = logging.getLogger("neurostep")
 log.setLevel(logging.INFO)
 log.propagate = False

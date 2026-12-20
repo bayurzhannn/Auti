@@ -23,6 +23,7 @@ import visuals
 import generator
 import image_gen as art
 import library
+import registry
 import tts
 from common import atomic_write, failure
 from schedule import schedule_pdf
@@ -510,7 +511,10 @@ def dispatch(event):
     if ss.screen == "home":
         ss.tab = event.get("tab", "home")
         uid = event.get("choice")
-        if action == "ref_prepared":
+        if action == "undelete":
+            registry.restore(event["choice"])
+            ss.notice = "Квест восстановлен."
+        elif action == "ref_prepared":
             title = event.get("preset")
             if title not in prepared_titles():
                 raise ValueError("Серия недоступна. Обновите библиотеку.")
@@ -731,7 +735,7 @@ def model():
         data = family.read()
         ss.prefs = out["prefs"] = data["settings"]
         out["pdf"] = ss.pop("download", None)
-        out.update(cards=cards(), prepared=prepared_titles(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
+        out.update(trash=registry.trash_list(), cards=cards(), prepared=prepared_titles(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
                    today=date.today().isoformat(), **family.summary(data))
     elif ss.screen == "reference":
         out.update(ss.draft.describe(ss.steps))

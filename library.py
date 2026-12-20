@@ -12,6 +12,7 @@ from uuid import uuid4
 from PIL import Image
 
 import workspace
+import registry
 from common import BASE_DIR, atomic_write
 
 LIBRARY = BASE_DIR / os.getenv("LIBRARY_DIR", "library")
@@ -101,7 +102,10 @@ def save_task(task: str, steps: list[dict], images=None, directory=None, clips=N
                 d.rename(backup)
             try:
                 stage.rename(d)
-            except OSError:
+                registry.index(d, task, steps)
+            except Exception:
+                if d.exists() and not stage.exists():
+                    d.rename(stage)
                 if directory:
                     backup.rename(d)
                 raise
@@ -120,7 +124,7 @@ def save_task(task: str, steps: list[dict], images=None, directory=None, clips=N
 def delete_task(d):
     with _lock:
         _check(d)
-        d.rename(root() / (".deleted-" + uuid4().hex))
+        registry.remove(d)
 
 
 def stats(d, counter=None):

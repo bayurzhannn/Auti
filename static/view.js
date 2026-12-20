@@ -219,7 +219,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${resume?btn("open",`<img alt="" src="${resume.image}"><span><small>Продолжить с шага ${d.resume[resume.id]+1} из ${resume.count}</small>${esc(resume.title)}</span>${ic("go")}`,"resumeRow",`data-choice="${esc(resume.id)}"`):""}
             <div class="catalog"><div class="filters">${Object.entries(filters).map(([key,text])=>
                 btn("filter",text,"",`data-filter="${key}"`)).join("")}</div>
-            <span class="amount" aria-live="polite"></span></div><div class="grid"></div>`
+            <span class="amount" aria-live="polite"></span></div><div class="grid"></div>
+            ${d.trash?.length?`<details class="recycle"><summary>Корзина · 30 дней</summary>${d.trash.map(item=>btn("undelete","Восстановить · "+esc(item.title),"fill",`data-choice="${esc(item.id)}"`)).join("")}</details>`:""}`
     }
     const layers={brush:"Щётка",cup:"Стакан",wall:"Стена"}
     const modes={

@@ -78,8 +78,12 @@ def backup():
         snapshot = Path(temp) / "neurostep.sqlite3"
         with accounts.database() as db, closing(sqlite3.connect(snapshot)) as target:
             db.backup(target)
-            for table in ("sessions", "invitations", "limits"):
+            for table in ("sessions", "invitations", "limits", "challenges", "tickets"):
                 target.execute(f"DELETE FROM {table}")
+            target.execute("DELETE FROM media WHERE step IN (SELECT id FROM steps WHERE quest IN (SELECT id FROM quests WHERE deleted IS NOT NULL))")
+            target.execute("DELETE FROM step_images WHERE media_id NOT IN (SELECT id FROM media)")
+            target.execute("DELETE FROM steps WHERE quest IN (SELECT id FROM quests WHERE deleted IS NOT NULL)")
+            target.execute("DELETE FROM quests WHERE deleted IS NOT NULL")
             target.commit()
             target.execute("VACUUM")
         archive = Path(temp) / "snapshot.zip"
