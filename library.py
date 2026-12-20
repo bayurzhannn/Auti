@@ -56,7 +56,7 @@ def _check(d):
         raise ValueError("Квест больше недоступен.")
 
 
-def save_task(task: str, steps: list[dict], images=None, directory=None, clips=None) -> Path:
+def save_task(task: str, steps: list[dict], images=None, directory=None, clips=None, versions=None) -> Path:
     with _lock:
         root().mkdir(parents=True, exist_ok=True)
         d = directory or root() / slug(task)
@@ -96,6 +96,12 @@ def save_task(task: str, steps: list[dict], images=None, directory=None, clips=N
                     if hashlib.sha256(raw).hexdigest() != step["clip"]:
                         raise ValueError("Ролик изменился. Проверьте его ещё раз.")
                     (stage / f"step_{i}.webp").write_bytes(raw)
+            for i, previous in enumerate(versions or [], 1):
+                for version, (path, meta) in enumerate(previous[:3], 1):
+                    if registry.checksum(path) != meta.get("checksum"):
+                        raise ValueError("Предыдущий кадр изменился.")
+                    (stage / "history").mkdir(exist_ok=True)
+                    shutil.copyfile(path, stage / "history" / f"{i}-{version}.jpg")
             payload = json.dumps({"task": task, "steps": steps}, ensure_ascii=False, indent=2)
             (stage / "steps.json").write_text(payload, encoding="utf8")
             if directory:
@@ -112,7 +118,7 @@ def save_task(task: str, steps: list[dict], images=None, directory=None, clips=N
             if directory:
                 # Preserve any subfolders from older versions.
                 for sub in backup.iterdir():
-                    if sub.is_dir():
+                    if sub.is_dir() and sub.name != "history":
                         sub.rename(d / sub.name)
                 shutil.rmtree(backup)
         finally:

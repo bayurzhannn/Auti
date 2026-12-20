@@ -523,6 +523,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${s.ownPhoto&&d.canPersonalize?btn("ref_from_step","Фон для остальных шагов","link"):""}
             ${btn("clip",ic("film")+(s.clip?"Заменить видео":"GIF / видео"),"link",attr("До 6 секунд и 12 МБ, без звука"))}
             ${s.clip?btn("still","Оставить кадр","link"):""}
+            ${s.history?btn("undo_frame",ic("back")+"Вернуть прежнюю версию","link"):""}
+            ${s.replay?btn("replay_frame","Повторить с тем же seed","link"):""}
             ${s.personal?btn("restore",ic("repeat")+"Вернуть карточку","link"):btn("redraw",ic("repeat")+(s.retry?"Повторить":"Перерисовать"),"link")}</div></div>
             <div class="sort">${iconBtn("up","up","Выше",i===0)}${iconBtn("down","down","Ниже",i===rows.length-1)}
             ${iconBtn("remove","bin","Убрать шаг",rows.length<=1)}</div></article>`).join("")

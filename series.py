@@ -11,6 +11,8 @@ from PIL import Image, ImageOps
 import image_gen as art
 import library
 import privacy
+import quality
+from providers import Adapter
 import reference
 import visuals
 from common import BASE_DIR
@@ -168,11 +170,11 @@ def generate(scene, steps, colors, consent, detailed=False):
     if any(reference.card(s) in visuals.DENTAL for s in steps.values()):
         instructions += "\n" + reference.dental_appearance(scene, colors)
     size = 1024 if rows == 1 else 768
-    data = reference.edit_api({
+    data = Adapter("reference", "openai", reference.edit_api).call({
         "model": os.getenv("REFERENCE_IMAGE_MODEL") or "gpt-image-2.6-flare",
         "images": [{"image_url": reference.photo_uri(scene.photo)}], "prompt": instructions,
         "size": f"{cols*size}x{rows*size}", "quality": "high" if detailed is True else "medium",
         "output_format": "jpeg", "n": 1,
     })
     failures = {}
-    return unpack(data, list(steps), failures), failures
+    return quality.checked_series(unpack(data, list(steps), failures), steps, failures)

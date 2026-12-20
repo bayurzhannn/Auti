@@ -1,5 +1,8 @@
 """One bounded illustration pipeline for new, legacy and edited steps."""
 import hashlib
+import json
+import quality
+from providers import Adapter
 import os
 import secrets
 import time
@@ -30,6 +33,7 @@ STYLE = (
     "Strictly faceless, frame only the object and hands, or feet for footwear. "
     "Keep all heads, faces, people, portraits, reflections and mirrors outside the frame. "
     "Only objects for personal hygiene. Plain neutral real home, soft daylight. "
+    "Same small hands in plain sage sleeves. Keep natural human and object scale, no fused edges. "
     "Natural hand anatomy, clear point of contact, no text or logos, no collage. "
 )
 
@@ -41,6 +45,7 @@ class Picture:
     seed: int
     prompt: str = ""
     warning: str = ""
+    trace: dict | None = None
 
 
 def new_seed():
@@ -94,7 +99,7 @@ def local(step, seed, warning=""):
     return Picture(path, "local", seed, step.get("image_prompt", ""), warning)
 
 
-def generate_step_image(step, seed, *, offline=False):
+def generate_step_image(step, seed, *, offline=False, refresh=False):
     validate_step(step["text"])
     providers = [("HF_TOKEN", _generate_hf), ("POLLINATIONS_API_KEY", _generate_pollinations)]
     if offline or (not step.get("image_prompt") and not any(os.getenv(key) for key, _ in providers)):
@@ -106,37 +111,55 @@ def generate_step_image(step, seed, *, offline=False):
         failure("scene", exc)
         return local(step, seed, "Не удалось описать сцену. Выбрана местная картинка.")
     prompt = STYLE + visuals.context(step) + description
+    if refresh and step.get("trace", {}).get("prompt"):
+        prompt = step["trace"]["prompt"]
     path = _cache_path(prompt, seed)
-    if path.is_file():
+    if path.is_file() and not refresh:
         try:
-            checked(path.read_bytes())
+            raw = path.read_bytes()
+            checked(raw)
             privacy.inspect_file(path)
-            return Picture(path, "cache", seed, description)
+            trace = json.loads(path.with_suffix(".json").read_text("utf8"))
+            if trace.get("digest") != hashlib.sha256(raw).hexdigest() or trace.get("text") != step["text"]:
+                raise ValueError("Unverified cached image")
+            return Picture(path, "cache", seed, description, trace=trace)
         except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
             failure("cache", exc)
     if not any(os.getenv(key) for key, _ in providers):
         log.info("No image credentials, matching locally")
         return local(step, seed)
-    deadline = time.monotonic() + 32
+    started = time.monotonic()
+    deadline = started + 32
     warning = "Сервисы картинок недоступны. Выбрана местная картинка."
     for key, generate in providers:
         if not os.getenv(key):
             log.info("Skipping %s: not configured", generate.__name__)
             continue
-        for attempt in range(2):
+        for attempt in range(3):
             remaining = deadline - time.monotonic()
             if remaining < 1:
                 log.warning("Image deadline reached")
                 break
             actual = seed + attempt
             try:
-                result = checked(generate(prompt, actual, min(8, remaining)))
-                privacy.inspect_image(result)
+                result = checked(Adapter("image", generate.__name__, generate).call(prompt, actual, min(6, remaining)))
+                checks = quality.evaluate(result, step["text"])
                 buf = BytesIO()
                 result.save(buf, format="JPEG", quality=95, subsampling=0)
+                data = buf.getvalue()
+                provider = "hf" if key == "HF_TOKEN" else "pollinations"
+                model = (os.getenv("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell")
+                         if provider=="hf" else os.getenv("POLLINATIONS_MODEL", "flux"))
+                trace = dict(prompt=prompt, model=model, version=os.getenv("IMAGE_REVISION","unreported"),
+                             provider=provider, ms=round((time.monotonic()-started)*1000),
+                             cost=float(os.getenv(provider.upper()+"_IMAGE_COST","0")), checks=checks,
+                             digest=hashlib.sha256(data).hexdigest(), text=step["text"])
                 target = _cache_path(prompt, actual)
-                atomic_write(target, buf.getvalue())
-                return Picture(target, generate.__name__, actual, description)
+                if refresh:
+                    target = target.with_stem(target.stem + "-" + trace["digest"][:12])
+                atomic_write(target, data)
+                atomic_write(target.with_suffix(".json"), json.dumps(trace).encode())
+                return Picture(target, generate.__name__, actual, description, trace=trace)
             except Exception as exc:
                 code = failure(generate.__name__, exc)
                 if isinstance(exc, privacy.UnsafeFrame):
@@ -144,6 +167,8 @@ def generate_step_image(step, seed, *, offline=False):
                 if code in (400, 401, 402, 403, 404, 429):
                     warning = ("Проверьте доступ к модели и ключ." if code != 429 else "Исчерпан лимит картинок.")
                     break
-                if attempt == 0:
+                if attempt and (isinstance(exc, TimeoutError) or not isinstance(exc, (ValueError, OSError))):
+                    break
+                if attempt < 2:
                     time.sleep(0.25)
     return local(step, seed, warning)

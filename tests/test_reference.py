@@ -223,6 +223,7 @@ def test_preserve_own_frames():
 
 
 def cloud(monkeypatch):
+    monkeypatch.setattr("quality.evaluate", lambda image, text: {"review": "fixture"})
     monkeypatch.setenv("OPENAI_API_KEY", "mock")
     monkeypatch.setenv("REFERENCE_CLOUD_ENABLED", "true")
 

@@ -70,7 +70,7 @@ def home():
         prefs = family.DEFAULTS.copy()
     ss.update(uid="", tab="home", prefs=prefs, color=prefs["color"], model_teeth=prefs["model"],
               room="", paused="", resuming=0, voice=prefs["voice"], screen="home", error="", jobs={}, title="", details="", directory=None,
-              steps=[], images={}, uploads={}, clips={}, symbols=prefs["symbols"], seed=art.new_seed(), auto=prefs["voice"]=="auto", notice="", choices={},
+              steps=[], images={}, versions={}, uploads={}, clips={}, symbols=prefs["symbols"], seed=art.new_seed(), auto=prefs["voice"]=="auto", notice="", choices={},
               index=0, revision=uuid4().hex, audio=None)
 
 
@@ -80,7 +80,7 @@ def row(step):
 
 def label(step):
     keys = ("text", "tags", "image_prompt", "seed", "source", "color", "model", "room",
-            "setting", "safety_note", "final", "reviewed", "clip", "clip_reviewed")
+            "setting", "safety_note", "final", "trace", "history", "reviewed", "clip", "clip_reviewed")
     return {**{k: step[k] for k in keys if k in step}, "symbols": ss.symbols}
 
 
@@ -103,6 +103,37 @@ def needs_review(step):
         return False
     return (privacy.review_needed(photo, step) or
             (bool(step.get("clip")) and step.get("clip_reviewed") != step["clip"]))
+
+
+def previous_frame(step):
+    identifier = step["id"]
+    current = ss.images.get(identifier)
+    if not current or current == PLACEHOLDER or step.get("clip"):
+        return
+    versions = ss.versions.setdefault(identifier, [])
+    description = {k: step[k] for k in ("image_prompt", "seed", "trace", "source", "color", "model") if k in step}
+    description["checksum"] = privacy.inspect_file(current)
+    versions.insert(0, (current, description))
+    del versions[3:]
+    step["history"] = [metadata for _, metadata in versions]
+
+
+def undo_frame(step):
+    versions = ss.versions.get(step["id"])
+    if not versions:
+        raise ValueError("Предыдущая версия недоступна.")
+    path, metadata = versions[0]
+    if privacy.inspect_file(path) != metadata.get("checksum"):
+        raise ValueError("Предыдущий кадр изменился.")
+    versions.pop(0)
+    previous_frame(step)
+    for key in ("trace", "source", "image_prompt", "seed", "reviewed", "color", "model"):
+        step.pop(key, None)
+    remove_clip(step)
+    step.update({k: v for k, v in metadata.items() if k != "checksum"})
+    step["history"] = [meta for _, meta in versions]
+    ss.images[step["id"]] = path
+    ss.notice = "Вернули прежний кадр. Проверьте его и сохраните квест."
 
 
 def set_brush(color, model):
@@ -140,6 +171,9 @@ def open_quest(choice):
         file = choice / f"step_{n}.jpg" if ss.directory else BASE / load_index()[demo.QUESTS[choice][n-1]]["file"]
         try:
             if ss.directory:
+                ss.versions[step["id"]] = [
+                    (choice / "history" / f"{n}-{i}.jpg", meta)
+                    for i, meta in enumerate(step.get("history", [])[:3], 1)]
                 file = saved_picture(file)
             digest = privacy.inspect_file(file)
             if step.get("clip") and ss.directory:
@@ -318,7 +352,11 @@ def poll():
             step["retry"] = True
             ss.notice = "Новой картинки нет. Сохранили прежнюю. Проверьте ключи или выберите свой файл."
             continue
+        previous_frame(step)
         step.pop("reviewed", None)
+        step.pop("trace", None)
+        if result.trace:
+            step["trace"] = result.trace
         remove_clip(step)
         ss.images[key] = result.path
         step.update(seed=result.seed, source=result.source)
@@ -341,6 +379,8 @@ def upload(index, payload):
     digest = privacy.inspect_file(path)
     # Keep the sanitised view in the session, outside the serialised step.
     # Never re-detect landmarks on a padded and repeatedly compressed thumbnail.
+    previous_frame(step)
+    step.pop("trace", None)
     ss.uploads[step["id"]] = (digest, raw)
     step.pop("reviewed", None)
     remove_clip(step)
@@ -399,7 +439,11 @@ def save(play, event):
     files = [ss.images[s["id"]] for s in ss.steps]
     if not ss.directory or ss.original != snapshot():
         ss.directory = library.save_task(ss.title, [label(s) for s in ss.steps], files, ss.directory,
-                                         clips=[ss.clips.get(s["id"]) for s in ss.steps])
+                                         clips=[ss.clips.get(s["id"]) for s in ss.steps],
+                                         versions=[ss.versions.get(s["id"], []) for s in ss.steps])
+        ss.versions = {step["id"]: [(ss.directory / "history" / f"{i}-{n}.jpg", meta)
+                                    for n, meta in enumerate(step.get("history", []), 1)]
+                       for i, step in enumerate(ss.steps, 1)}
         ss.clips = {s["id"]: ss.directory / f"step_{n}.webp" for n, s in enumerate(ss.steps, 1)
                     if s.get("clip")}
         ss.images = {s["id"]: ss.directory / f"step_{n}.jpg" for n, s in enumerate(ss.steps, 1)}
@@ -594,6 +638,9 @@ def dispatch(event):
             remove_clip(ss.steps[event["index"]])
             ss.notice = "Оставили первый кадр. Для сохранения изменений нажмите «Сохранить»."
             return
+        if action == "undo_frame":
+            undo_frame(ss.steps[event["index"]])
+            return
         if action == "restore":
             item = ss.steps[event["index"]]
             replacement = art.local(item, ss.seed)
@@ -607,7 +654,13 @@ def dispatch(event):
         if action == "brush":
             set_brush(event["color"], event["model"])
             return
-        if action == "redraw":
+        if action == "replay_frame":
+            index = event["index"]
+            step = ss.steps[index]
+            ss.deadline = time.monotonic() + 34
+            ss.jobs[step["id"]] = pool().submit(art.generate_step_image, label(step), step["seed"], refresh=True)
+            ss.screen = "loading"
+        elif action == "redraw":
             prepare(event["index"])
         elif action == "upload":
             upload(event["index"], event["file"])
@@ -751,6 +804,7 @@ def model():
         ss.shown = {s["id"]: privacy.inspect_file(ss.images[s["id"]]) for s in ss.steps
                     if s["id"] in ss.images and ss.images[s["id"]] != PLACEHOLDER}
         out["rows"] = [dict(id=s["id"], text=s["text"], retry=s.get("retry", False),
+                            history=bool(ss.versions.get(s["id"])), replay=bool(s.get("trace") and s.get("seed")),
                             personal=s.get("source") in PERSONAL,
                             ownPhoto=s.get("source") == "upload" and not s.get("clip"),
                             clip=clips.uri(ss.clips.get(s["id"]), s),

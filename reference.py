@@ -18,6 +18,8 @@ from PIL import Image, ImageOps
 
 import image_gen as art
 import privacy
+import quality
+from providers import Adapter
 import guard
 import workspace
 import local_scene
@@ -350,7 +352,7 @@ def cloud_step(scene, step, colors, consent, detailed=False):
     key = card(step)
     if key in visuals.DENTAL:
         prompt += dental_appearance(scene, colors)
-    return art.checked(edit_api({
+    return art.checked(Adapter("reference", "openai", edit_api).call({
         "model": os.getenv("REFERENCE_IMAGE_MODEL") or "gpt-image-2.6-flare",
         "images": [{"image_url": photo_uri(scene.photo)}], "prompt": prompt, "size": "1024x1024",
         "quality": "high" if detailed is True else "medium", "output_format": "jpeg", "n": 1,
@@ -375,6 +377,8 @@ def render(scene, step, mode, colors, consent=False, detailed=False):
         im = cloud_step(scene, step, colors, consent, detailed)
     else:
         raise ValueError("Выберите подходящий квест из библиотеки.")
+    if mode == "cloud":
+        quality.evaluate(im, step["text"])
     raw = jpeg(im)
     privacy.inspect_image(art.checked(raw))
     return raw

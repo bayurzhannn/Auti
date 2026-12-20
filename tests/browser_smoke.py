@@ -44,6 +44,8 @@ def edit_series(payload):
     return Path("illustrations/series/teeth.png").read_bytes()
 
 
+import quality
+quality.review = lambda image, text: json.dumps(dict(text=False,violence=False,sexual=False,face=False,anatomy=True,contact=True,matches=1.0))
 reference.edit_api = edit_series
 generator._chat_groq = plan
 image_gen._generate_hf = generate
