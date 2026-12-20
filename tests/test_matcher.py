@@ -1,5 +1,4 @@
 from pathlib import Path
-import pytest
 from matcher import match_illustration
 
 

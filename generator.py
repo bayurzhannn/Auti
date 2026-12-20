@@ -8,7 +8,7 @@ from contextvars import ContextVar
 timeout = ContextVar('llm_timeout', default=20.0)
 
 from common import failure
-from library import LIBRARY, list_tasks, load_task, save_task, slug  # compatibility
+from library import LIBRARY, list_tasks, load_task, save_task, slug  # noqa: F401 - compatibility exports
 from validation import scene, validate_step, validate_task
 
 LLM_BACKEND = os.getenv("LLM_BACKEND", "groq")
@@ -70,10 +70,13 @@ def _get_llm():
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-        tok = AutoTokenizer.from_pretrained(LLM_MODEL)
+        revision = os.environ.get("LLM_REVISION", "")
+        if not re.fullmatch("[0-9a-f]{40}", revision):
+            raise RuntimeError("Укажите хеш ревизии локальной модели в LLM_REVISION.")
+        tok = AutoTokenizer.from_pretrained(LLM_MODEL, revision=revision)
         quant = {} if "bnb-4bit" in LLM_MODEL else {"quantization_config": BitsAndBytesConfig(
             load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16)}
-        model = AutoModelForCausalLM.from_pretrained(LLM_MODEL, device_map="cuda", **quant)
+        model = AutoModelForCausalLM.from_pretrained(LLM_MODEL, revision=revision, device_map="cuda", **quant)
         _llm = (tok, model)
     return _llm
 
@@ -96,7 +99,7 @@ def _chat_api(messages: list[dict], sample: bool) -> str:
     resp = InferenceClient(api_key=token, timeout=timeout.get()).chat_completion(
         model=LLM_MODEL, messages=messages, max_tokens=2100,
         temperature=0.7 if sample else 0.0)
-    return resp.choices[0].message.content
+    return resp.choices[0].message.content or ""
 
 
 def _chat_groq(messages: list[dict], sample: bool) -> str:
@@ -123,7 +126,8 @@ def _chat_groq(messages: list[dict], sample: bool) -> str:
             "User-Agent": "NeuroStep/1.0 (compatible; Python/3.x)",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout.get()) as r:
+    # Fixed HTTPS endpoint above.
+    with urllib.request.urlopen(req, timeout=timeout.get()) as r:  # nosec B310
         data = json.loads(r.read())
     return data["choices"][0]["message"]["content"]
 

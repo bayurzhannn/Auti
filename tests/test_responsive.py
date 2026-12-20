@@ -29,7 +29,7 @@ def test_player_budget(title):
 
 def test_smaller_preview():
     path = webapp.STATIC / "desk.png"
-    for mode, limit in [(True,380), ("review",640), (False,1024)]:
+    for mode, limit in [(True, 380), ("review", 640), (False, 1024)]:
         data = app.encode(path, 0, mode).split(",")[1]
         with Image.open(BytesIO(base64.b64decode(data))) as im:
             assert im.width == limit

@@ -1,4 +1,5 @@
 """SQLite index of the private file store. Identifiers always include the owner."""
+
 import json
 import time
 import hashlib
@@ -21,8 +22,9 @@ def index(folder, title, steps):
     uid = uuid4().hex
     with accounts.database(True) as db:
         db.execute("DELETE FROM quests WHERE family=? AND folder=?", (family, folder.name))
-        db.execute("INSERT INTO quests(id,family,folder,title) VALUES(?,?,?,?)",
-                   (uid, family, folder.name, title))
+        db.execute(
+            "INSERT INTO quests(id,family,folder,title) VALUES(?,?,?,?)", (uid, family, folder.name, title)
+        )
         for i, step in enumerate(steps, 1):
             sid = f"{uid}/{i}"
             db.execute("INSERT INTO steps VALUES(?,?,?,?)", (sid, uid, i, step["text"]))
@@ -32,21 +34,34 @@ def index(folder, title, steps):
                 if not path.is_file():
                     continue
                 mid = sid + "/" + str(version)
-                db.execute("INSERT INTO media VALUES(?,?,?,?)",
-                           (mid, sid, filename, checksum(path)))
+                db.execute("INSERT INTO media VALUES(?,?,?,?)", (mid, sid, filename, checksum(path)))
                 trace = meta.get("trace", {})
-                db.execute("INSERT INTO step_images VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                           (mid, version, trace.get("prompt", meta.get("image_prompt")), meta.get("seed"),
-                            trace.get("model", "original"), trace.get("version", "1"),
-                            trace.get("provider", meta.get("source", "legacy")), int(path.stat().st_mtime),
-                            trace.get("ms"), trace.get("cost"), json.dumps(trace.get("checks", {"review": bool(meta.get("reviewed"))}))))
+                db.execute(
+                    "INSERT INTO step_images VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        mid,
+                        version,
+                        trace.get("prompt", meta.get("image_prompt")),
+                        meta.get("seed"),
+                        trace.get("model", "original"),
+                        trace.get("version", "1"),
+                        trace.get("provider", meta.get("source", "legacy")),
+                        int(path.stat().st_mtime),
+                        trace.get("ms"),
+                        trace.get("cost"),
+                        json.dumps(trace.get("checks", {"review": bool(meta.get("reviewed"))})),
+                    ),
+                )
             clip = folder / f"step_{i}.webp"
             if clip.exists():
-                db.execute("INSERT INTO media VALUES(?,?,?,?)", (sid + "/clip", sid, clip.name, checksum(clip)))
+                db.execute(
+                    "INSERT INTO media VALUES(?,?,?,?)", (sid + "/clip", sid, clip.name, checksum(clip))
+                )
 
 
 def migrate():
     import library
+
     with accounts.database() as db:
         ids = [r[0] for r in db.execute("SELECT id FROM families")]
     for owner in ids:
@@ -67,10 +82,13 @@ def remove(folder):
     owner = workspace.family_id.get()
     if owner:
         from library import load_task
+
         index(folder, *load_task(folder))
         with accounts.database(True) as db:
-            db.execute("UPDATE quests SET deleted=?,trash=?,folder=? WHERE family=? AND folder=?",
-                       (int(time.time()), trash, trash, owner, folder.name))
+            db.execute(
+                "UPDATE quests SET deleted=?,trash=?,folder=? WHERE family=? AND folder=?",
+                (int(time.time()), trash, trash, owner, folder.name),
+            )
             folder.rename(target)
     else:
         folder.rename(target)
@@ -78,16 +96,23 @@ def remove(folder):
 
 def trash_list():
     with accounts.database() as db:
-        return [dict(id=r["id"], title=r["title"]) for r in db.execute(
-            "SELECT id,title FROM quests WHERE family=? AND deleted>? ORDER BY deleted DESC",
-            (workspace.family_id.get(), int(time.time())-30*86400))]
+        return [
+            dict(id=r["id"], title=r["title"])
+            for r in db.execute(
+                "SELECT id,title FROM quests WHERE family=? AND deleted>? ORDER BY deleted DESC",
+                (workspace.family_id.get(), int(time.time()) - 30 * 86400),
+            )
+        ]
 
 
 def restore(key):
     import library
+
     with accounts.database(True) as db:
-        row = db.execute("SELECT * FROM quests WHERE id=? AND family=? AND deleted>?",
-                         (key, workspace.family_id.get(), time.time()-30*86400)).fetchone()
+        row = db.execute(
+            "SELECT * FROM quests WHERE id=? AND family=? AND deleted>?",
+            (key, workspace.family_id.get(), time.time() - 30 * 86400),
+        ).fetchone()
         if not row:
             raise ValueError("Квест недоступен.")
         target = library.root() / (library.slug(row["title"]) + "_" + uuid4().hex[:8])
@@ -107,7 +132,9 @@ def purge():
             if folder.exists():
                 shutil.rmtree(folder)
             db.execute("DELETE FROM pending_purge WHERE owner=?", (row["owner"],))
-        for row in db.execute("SELECT * FROM quests WHERE deleted<=?", (time.time()-30*86400,)).fetchall():
+        for row in db.execute(
+            "SELECT * FROM quests WHERE deleted<=?", (time.time() - 30 * 86400,)
+        ).fetchall():
             root = base / row["family"] / "library"
             folder = root / row["trash"]
             if folder.resolve().parent != root.resolve() or not folder.name.startswith(".deleted-"):
@@ -127,7 +154,9 @@ def erase(owner):
 def ticket(owner):
     token = uuid4().hex
     with accounts.database(True) as db:
-        db.execute("INSERT INTO tickets VALUES(?,?,?)", (accounts.digest(token), owner, int(time.time())+3600))
+        db.execute(
+            "INSERT INTO tickets VALUES(?,?,?)", (accounts.digest(token), owner, int(time.time()) + 3600)
+        )
     return token
 
 
@@ -136,18 +165,29 @@ def inspect_ticket(actor, token):
     with accounts.database(True) as db:
         if not db.execute("SELECT 1 FROM organizers WHERE family=?", (actor,)).fetchone():
             raise accounts.Problem("Нет доступа.", 403)
-        row = db.execute("DELETE FROM tickets WHERE id=? AND expires>? RETURNING family",
-                         (accounts.digest(token), int(time.time()))).fetchone()
+        row = db.execute(
+            "DELETE FROM tickets WHERE id=? AND expires>? RETURNING family",
+            (accounts.digest(token), int(time.time())),
+        ).fetchone()
         if not row:
             raise accounts.Problem("Тикет не найден или использован.", 403)
-        db.execute("INSERT INTO audit_log(family,actor,action,ticket,recorded) VALUES(?,?,?,?,?)",
-                   (row[0], accounts.digest(actor), "support.check", accounts.digest(token), int(time.time())))
-        files = db.execute("""SELECT q.folder,m.path,m.checksum FROM media m JOIN steps s ON m.step=s.id
-                              JOIN quests q ON q.id=s.quest WHERE q.family=? AND q.deleted IS NULL""", (row[0],)).fetchall()
+        db.execute(
+            "INSERT INTO audit_log(family,actor,action,ticket,recorded) VALUES(?,?,?,?,?)",
+            (row[0], accounts.digest(actor), "support.check", accounts.digest(token), int(time.time())),
+        )
+        files = db.execute(
+            """SELECT q.folder,m.path,m.checksum FROM media m JOIN steps s ON m.step=s.id
+                              JOIN quests q ON q.id=s.quest WHERE q.family=? AND q.deleted IS NULL""",
+            (row[0],),
+        ).fetchall()
     root = accounts.INSTANCE / "families" / row[0] / "library"
     damaged = 0
     for item in files:
         path = root / item["folder"] / item["path"]
-        if not path.resolve().is_relative_to(root.resolve()) or not path.is_file() or checksum(path) != item["checksum"]:
+        if (
+            not path.resolve().is_relative_to(root.resolve())
+            or not path.is_file()
+            or checksum(path) != item["checksum"]
+        ):
             damaged += 1
     return dict(files=len(files), damaged=damaged)

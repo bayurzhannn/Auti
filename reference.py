@@ -300,7 +300,8 @@ def edit_api(payload):
     request = urllib.request.Request("https://api.openai.com/v1/images/edits",
         data=json.dumps(payload).encode(), headers={"Content-Type": "application/json",
                                                    "Authorization": "Bearer " + key})
-    with urllib.request.urlopen(request, timeout=155) as response:
+    # Fixed HTTPS endpoint for image edits.
+    with urllib.request.urlopen(request, timeout=155) as response:  # nosec B310
         raw = response.read(22_000_001)
         if len(raw) > 22_000_000:
             raise ValueError("Слишком большой ответ.")

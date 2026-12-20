@@ -39,6 +39,7 @@ else:
 log = logging.getLogger("neurostep")
 log.setLevel(logging.INFO)
 log.propagate = False
+handler: logging.Handler
 if not log.handlers:
     try:
         folder = BASE_DIR / os.getenv("LOG_DIR", "logs")

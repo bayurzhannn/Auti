@@ -39,7 +39,7 @@ ORIGIN = os.getenv("NEUROSTEP_ORIGIN", "").rstrip("/")
 COOKIE = "__Host-neurostep" if ORIGIN else "neurostep"
 MAX_BODY = 36 * 1024**2
 LOCKS = [Lock() for _ in range(64)]
-screens = OrderedDict()
+screens: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 screen_guard = Lock()
 
 

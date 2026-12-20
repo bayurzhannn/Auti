@@ -78,8 +78,8 @@ def backup():
         snapshot = Path(temp) / "neurostep.sqlite3"
         with accounts.database() as db, closing(sqlite3.connect(snapshot)) as target:
             db.backup(target)
-            for table in ("sessions", "invitations", "limits", "challenges", "tickets"):
-                target.execute(f"DELETE FROM {table}")
+            target.executescript("""DELETE FROM sessions; DELETE FROM invitations; DELETE FROM limits;
+                                 DELETE FROM challenges; DELETE FROM tickets;""")
             target.execute("DELETE FROM media WHERE step IN (SELECT id FROM steps WHERE quest IN (SELECT id FROM quests WHERE deleted IS NOT NULL))")
             target.execute("DELETE FROM step_images WHERE media_id NOT IN (SELECT id FROM media)")
             target.execute("DELETE FROM steps WHERE quest IN (SELECT id FROM quests WHERE deleted IS NOT NULL)")

@@ -403,7 +403,7 @@ def test_personal_background_comes_from_reference(scene):
     original = np.asarray(other.material.room.view, dtype=np.float32)
     for region in (np.s_[365:530, :205], np.s_[360:545, 800:], np.s_[590:740, :190]):
         # Compare landmarks at player scale, independent of fine towel fibres.
-        def landmark(rgb):
+        def landmark(rgb, region=region):
             return cv2.resize(rgb[region], (32, 32), interpolation=cv2.INTER_AREA)
         assert np.abs(landmark(b)-landmark(original)).mean() < 4
 
@@ -527,7 +527,7 @@ def test_same_colours_different_room_details(scene):
     shifted = replace(room, view=room.view.transpose(Image.Transpose.FLIP_LEFT_RIGHT))
     second = replace(scene, material=replace(scene.material, room=shifted))
     for step in demo.steps("Собрать рюкзак"):
-        def render(s):
+        def render(s, step=step):
             data = ref.render(s, step, "quick", s.colors)
             return np.asarray(Image.open(io.BytesIO(data)), dtype=np.float32)
         a, b = render(scene), render(second)

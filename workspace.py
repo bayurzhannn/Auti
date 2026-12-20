@@ -5,7 +5,7 @@ from contextvars import ContextVar
 import accounts
 
 family_id = ContextVar("family_id", default=None)
-_state = ContextVar("state")
+_state: ContextVar[dict] = ContextVar("state")
 
 
 def directory(name, fallback):

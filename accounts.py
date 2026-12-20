@@ -1,4 +1,5 @@
 """SQLite persistence for the single-host pilot. No personal files in the web root."""
+
 import hashlib
 import hmac
 import os
@@ -67,7 +68,6 @@ def init():
         );
         """)
 
-
         db.execute("CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)")
         for path in sorted((BASE_DIR / "migrations").glob("*.sql")):
             if not db.execute("SELECT 1 FROM migrations WHERE name=?", (path.name,)).fetchone():
@@ -88,8 +88,9 @@ def password_hash(password, salt=None):
     # OWASP scrypt profile with 32 MiB per verification. Limit simultaneous work.
     salt = salt or secrets.token_hex(16)
     with _hash_slots:
-        result = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=32768,
-                                r=8, p=3, maxmem=64*1024**2)
+        result = hashlib.scrypt(
+            password.encode(), salt=bytes.fromhex(salt), n=32768, r=8, p=3, maxmem=64 * 1024**2
+        )
     return "scrypt-v1$" + salt + "$" + result.hex()
 
 
@@ -117,39 +118,52 @@ def throttle(bucket, maximum, seconds=600):
         row = db.execute("SELECT attempts FROM limits WHERE bucket=?", (bucket,)).fetchone()
         if row and row[0] >= maximum:
             raise Problem("Слишком много попыток. Подождите несколько минут.", 429)
-        db.execute("""INSERT INTO limits VALUES(?,?,1) ON CONFLICT(bucket)
-                      DO UPDATE SET attempts=attempts+1""", (bucket, now + seconds))
+        db.execute(
+            """INSERT INTO limits VALUES(?,?,1) ON CONFLICT(bucket)
+                      DO UPDATE SET attempts=attempts+1""",
+            (bucket, now + seconds),
+        )
 
 
 def invite():
     code = secrets.token_urlsafe(15)
     with database(True) as db:
         db.execute("DELETE FROM invitations WHERE expires<=?", (time.time(),))
-        db.execute("INSERT INTO invitations VALUES(?,?)", (digest(code), int(time.time())+7*86400))
+        db.execute("INSERT INTO invitations VALUES(?,?)", (digest(code), int(time.time()) + 7 * 86400))
     return code
 
 
 def issue(db, family):
     now = int(time.time())
     token = secrets.token_urlsafe(32)
-    db.execute("DELETE FROM sessions WHERE created<=? OR touched<=?", (now-LIFETIME, now-IDLE))
-    db.execute("INSERT INTO sessions(digest,family,created,touched) VALUES(?,?,?,?)",
-               (digest(token), family, now, now))
+    db.execute("DELETE FROM sessions WHERE created<=? OR touched<=?", (now - LIFETIME, now - IDLE))
+    db.execute(
+        "INSERT INTO sessions(digest,family,created,touched) VALUES(?,?,?,?)",
+        (digest(token), family, now, now),
+    )
     return token
 
 
 def register(login, password, code=None):
     if not re.fullmatch(r"[a-zа-яё0-9][a-zа-яё0-9_.-]{2,31}", login):
-        raise Problem("Логин от 3 до 32 символов. Используйте буквы, цифры, точку, дефис или подчёркивание.")
+        raise Problem(
+            "Логин от 3 до 32 символов. Используйте буквы, цифры, точку, дефис или подчёркивание."
+        )
     hashed = new_password(password)
     family = uuid4().hex
     with database(True) as db:
-        if code is not None and not db.execute(
-                "DELETE FROM invitations WHERE digest=? AND expires>?", (digest(code), time.time())).rowcount:
+        if (
+            code is not None
+            and not db.execute(
+                "DELETE FROM invitations WHERE digest=? AND expires>?", (digest(code), time.time())
+            ).rowcount
+        ):
             raise Problem("Проверьте код приглашения или запросите новый у организатора.")
         try:
-            db.execute("INSERT INTO families(id,login,password,joined) VALUES(?,?,?,?)",
-                       (family, login, hashed, int(time.time())))
+            db.execute(
+                "INSERT INTO families(id,login,password,joined) VALUES(?,?,?,?)",
+                (family, login, hashed, int(time.time())),
+            )
         except sqlite3.IntegrityError:
             raise Problem("Не удалось зарегистрировать этот логин. Выберите другой.") from None
         guard.consent(db, family, "adult-terms-privacy")
@@ -168,22 +182,27 @@ def authenticate(login, password):
     if not matches(row, password):
         raise Problem("Логин или пароль не подошёл.")
     with database(True) as db:
-        if not db.execute("SELECT 1 FROM families WHERE id=? AND password=?",
-                          (row["id"], row["password"])).fetchone():
+        if not db.execute(
+            "SELECT 1 FROM families WHERE id=? AND password=?", (row["id"], row["password"])
+        ).fetchone():
             raise Problem("Пароль изменился. Войдите заново.")
         db.execute("DELETE FROM limits WHERE bucket=?", (bucket,))
         if row["password"].startswith("scrypt-v1$"):
-            db.execute("UPDATE families SET password=? WHERE id=?", (guard.HASHER.hash(password), row["id"]))
+            db.execute(
+                "UPDATE families SET password=? WHERE id=?", (guard.HASHER.hash(password), row["id"])
+            )
         return issue(db, row["id"])
 
 
 def session(key):
     now = int(time.time())
     with database() as db:
-        user = db.execute("""SELECT s.family, s.child, s.touched, f.login,
+        user = db.execute(
+            """SELECT s.family, s.child, s.touched, f.login,
             EXISTS(SELECT 1 FROM organizers WHERE family=s.family) AS organizer FROM sessions s
             JOIN families f ON f.id=s.family WHERE s.digest=? AND s.touched>? AND s.created>?""",
-                          (key, now-IDLE, now-LIFETIME)).fetchone()
+            (key, now - IDLE, now - LIFETIME),
+        ).fetchone()
         if user and now - user["touched"] >= 60:
             db.execute("UPDATE sessions SET touched=? WHERE digest=?", (now, key))
         return user
@@ -214,8 +233,9 @@ def verify_adult(user, password, pin=False):
 def replace_password(row, password):
     hashed = new_password(password)
     with database(True) as db:
-        if not db.execute("UPDATE families SET password=? WHERE id=? AND password=?",
-                          (hashed, row["id"], row["password"])).rowcount:
+        if not db.execute(
+            "UPDATE families SET password=? WHERE id=? AND password=?", (hashed, row["id"], row["password"])
+        ).rowcount:
             raise Problem("Пароль изменился. Войдите заново.")
         db.execute("DELETE FROM sessions WHERE family=?", (row["id"],))
 
@@ -225,5 +245,7 @@ def feedback(family, topic, comment):
         raise Problem("Выберите тему и напишите от 1 до 1000 символов.")
     throttle("feedback:" + family, 5)
     with database(True) as db:
-        db.execute("INSERT INTO feedback(family,sent,topic,comment) VALUES(?,?,?,?)",
-                   (family, int(time.time()), topic, comment.strip()))
+        db.execute(
+            "INSERT INTO feedback(family,sent,topic,comment) VALUES(?,?,?,?)",
+            (family, int(time.time()), topic, comment.strip()),
+        )

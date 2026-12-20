@@ -30,7 +30,8 @@ def test_padded_hibp_only_sends_prefix(monkeypatch):
     def fetch(req, timeout):
         assert req.full_url.split("/")[-1] == code[:5]
         assert req.get_header("Add-padding") == "true"
-        return BytesIO((code[5:]+":5\r\n").encode())
+        return BytesIO((code[5:] + ":5\r\n").encode())
+
     monkeypatch.setattr(guard, "urlopen", fetch)
     with pytest.raises(accounts.Problem, match="утечках"):
         accounts.new_password(SECRET)
@@ -63,7 +64,9 @@ def test_login_challenge():
         browser.call("login", 400, login="puzzle", password="wrong")
     result = browser.call("login", 429, login="puzzle", password=SECRET)
     assert result["image"] and result["challenge"]
-    browser.call("login", 429, login="puzzle", password=SECRET, challenge=result["challenge"], answer="wrong")
+    browser.call(
+        "login", 429, login="puzzle", password=SECRET, challenge=result["challenge"], answer="wrong"
+    )
 
 
 def test_face_patch_and_scan(monkeypatch):
@@ -83,4 +86,4 @@ def test_face_patch_and_scan(monkeypatch):
     with pytest.raises(ValueError, match="Антивирус"):
         guard.scan(b"image")
     with pytest.raises(ValueError):
-        reference.read_photo("a"*16000001)
+        reference.read_photo("a" * 16000001)

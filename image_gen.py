@@ -70,7 +70,8 @@ def _generate_pollinations(prompt, seed, timeout):
                                          model=os.getenv("POLLINATIONS_MODEL", "flux")))
     url = "https://gen.pollinations.ai/image/" + urllib.parse.quote(prompt, safe="") + "?" + params
     req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["POLLINATIONS_API_KEY"]})
-    with urllib.request.urlopen(req, timeout=timeout) as result:
+    # Fixed HTTPS origin and quoted path.
+    with urllib.request.urlopen(req, timeout=timeout) as result:  # nosec B310
         return result.read(16_000_001)
 
 

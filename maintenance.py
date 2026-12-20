@@ -1,4 +1,5 @@
 """Scheduled local snapshots, verified by restoring to an isolated temporary directory."""
+
 import asyncio
 from pathlib import Path
 import sqlite3
@@ -15,18 +16,27 @@ import registry
 def verify(archive):
     with tempfile.TemporaryDirectory(dir=accounts.INSTANCE) as tmp:
         with ZipFile(archive) as zipfile:
-            if any(not (Path(tmp) / n).resolve().is_relative_to(Path(tmp).resolve()) for n in zipfile.namelist()):
+            if any(
+                not (Path(tmp) / n).resolve().is_relative_to(Path(tmp).resolve())
+                for n in zipfile.namelist()
+            ):
                 raise ValueError("Недопустимый путь в копии.")
             zipfile.extractall(tmp)
         db = sqlite3.connect(Path(tmp) / "neurostep.sqlite3")
         try:
-            if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
+            if (
+                db.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+                or db.execute("PRAGMA foreign_key_check").fetchone()
+            ):
                 raise ValueError("Повреждение базы.")
             for family, folder, name, expected in db.execute("""
                 SELECT q.family,q.folder,m.path,m.checksum FROM media m JOIN steps s ON s.id=m.step
                 JOIN quests q ON q.id=s.quest WHERE q.deleted IS NULL"""):
                 path = Path(tmp) / "families" / family / "library" / folder / name
-                if not path.resolve().is_relative_to(Path(tmp).resolve()) or registry.checksum(path) != expected:
+                if (
+                    not path.resolve().is_relative_to(Path(tmp).resolve())
+                    or registry.checksum(path) != expected
+                ):
                     raise ValueError("Повреждён медиафайл.")
         finally:
             db.close()
@@ -34,12 +44,13 @@ def verify(archive):
 
 def maintain():
     import library
+
     registry.purge()
     folder = accounts.INSTANCE / "backups"
     for path in folder.glob("pilot-*"):
-        if path.stat().st_mtime < time.time()-28*86400 and path.resolve().parent == folder.resolve():
+        if path.stat().st_mtime < time.time() - 28 * 86400 and path.resolve().parent == folder.resolve():
             path.unlink()
-    if any(path.stat().st_mtime > time.time()-23*3600 for path in folder.glob("pilot-*.zip")):
+    if any(path.stat().st_mtime > time.time() - 23 * 3600 for path in folder.glob("pilot-*.zip")):
         return
     with library._lock:
         snapshot = manage.backup()

@@ -50,4 +50,7 @@ def test_safety_branch_and_complete_catalog():
     for title in demo.QUESTS:
         for step in demo.steps(title):
             validation.validate_step(step["text"])
-    assert client.act(client.act(home,"new"), "create", title="Подожги спичку", details="")["screen"] == "safety"
+    assert (
+        client.act(client.act(home, "new"), "create", title="Подожги спичку", details="")["screen"]
+        == "safety"
+    )

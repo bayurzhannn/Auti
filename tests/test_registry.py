@@ -27,7 +27,7 @@ def test_restore_and_expire(monkeypatch):
         assert (new / "step_1.jpg").exists()
         library.delete_task(new)
         now = time.time()
-        monkeypatch.setattr(time, "time", lambda: now+31*86400)
+        monkeypatch.setattr(time, "time", lambda: now + 31 * 86400)
         registry.purge()
         assert not list(library.root().glob(".deleted-*"))
 

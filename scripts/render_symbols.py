@@ -1,4 +1,5 @@
 """Optional asset build. Render hand-authored UI symbols with Chrome, without network access."""
+
 from pathlib import Path
 import sys
 from base64 import b64decode
@@ -14,7 +15,8 @@ with sync_playwright() as pw:
     for name, svg in page.evaluate("routineSymbols()").items():
         if sys.argv[1:] and not name.startswith(tuple(sys.argv[1:])):
             continue
-        data = page.evaluate("""async svg=>{
+        data = page.evaluate(
+            """async svg=>{
             const image=new Image()
             image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)
             await image.decode()
@@ -22,7 +24,9 @@ with sync_playwright() as pw:
             canvas.width=canvas.height=1024
             canvas.getContext('2d').drawImage(image,0,0,1024,1024)
             return canvas.toDataURL('image/jpeg',.96).split(',')[1]
-        }""", svg)
-        (out / (name+".jpg")).write_bytes(b64decode(data))
+        }""",
+            svg,
+        )
+        (out / (name + ".jpg")).write_bytes(b64decode(data))
     browser.close()
 print("Review all exported symbols before updating the approved hashes.")

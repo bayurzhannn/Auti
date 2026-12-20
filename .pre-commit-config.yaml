@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: checks
+        name: Python and JavaScript quality checks
+        language: system
+        entry: python scripts/check.py
+        pass_filenames: false
+        always_run: true

@@ -1,0 +1,37 @@
+name: Quality
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: python -m pip install -r requirements-dev.txt
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: python scripts/check.py
+      - run: python -m pytest -q --cov=generator --cov=image_gen --cov=validation --cov=quality --cov=accounts --cov=guard --cov=matcher --cov=tts --cov-report=term-missing --cov-fail-under=80
+      - run: python eval/run.py
+      - run: python tests/browser_smoke.py
+      - run: python tests/browser_quality.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-reports
+          path: reports/
+          retention-days: 7

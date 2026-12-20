@@ -1,4 +1,5 @@
 """Shared call contract for configured AI and speech adapters."""
+
 from dataclasses import dataclass
 from typing import Callable
 from time import monotonic
@@ -24,4 +25,5 @@ class Adapter:
 
     def record(self, started, success):
         import events
-        events.diagnostic(self.stage, self.name, monotonic()-started, success, self.retry, self.cost)
+
+        events.diagnostic(self.stage, self.name, monotonic() - started, success, self.retry, self.cost)
