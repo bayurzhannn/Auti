@@ -530,6 +530,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${s.ownPhoto&&d.canPersonalize?btn("ref_from_step","Фон для остальных шагов","link"):""}
             ${btn("clip",ic("film")+(s.clip?"Заменить видео":"GIF / видео"),"link",attr("До 6 секунд и 12 МБ, без звука"))}
             ${s.clip?btn("still","Оставить кадр","link"):""}
+            ${d.saved && (s.personal||s.history||s.clip)?btn("ask_forget",ic("bin")+"Удалить фото и версии","danger"):""}
             ${s.history?btn("undo_frame",ic("back")+"Вернуть прежнюю версию","link"):""}
             ${s.replay?btn("replay_frame","Повторить с тем же seed","link"):""}
             ${s.personal?btn("restore",ic("repeat")+"Вернуть карточку","link"):btn("redraw",ic("repeat")+(s.retry?"Повторить":"Перерисовать"),"link")}</div></div>
@@ -574,6 +575,9 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <small>HTML-файл откроется в браузере без сервера. В нём видны фото и видео квеста. Храните файл у себя. История не записывается. Звук доступен по кнопке с русским голосом устройства.</small>
             ${btn("portable","Скачать плеер","fill")}</details></aside></div>
             <dialog><h2>Удалить квест?</h2><p>Он исчезнет из библиотеки и плана дня.</p><div class="buttons">${btn("cancel","Отмена")}${btn("confirm","Удалить","danger")}</div></dialog>
+            <dialog class="forget" aria-labelledby="forgetTitle"><h2 id="forgetTitle">Удалить фото шага?</h2>
+            <p>Фото, видео и прежние версии этого шага исчезнут без возможности восстановления. В других квестах копии останутся. Резервные копии хранятся до 28 дней.</p>
+            <div class="buttons">${btn("cancel","Отмена")}${btn("forget_photo","Удалить из шага","danger")}</div></dialog>
             <dialog class="inspect"><div class="line"><h2></h2>${iconBtn("cancel","close","Закрыть")}</div>
             <img alt=""><div class="movieSlot"></div><p></p><div class="line">${btn("prevPic",ic("back")+"Назад")}${btn("nextPic","Дальше"+ic("go"),"primary")}</div></dialog></section>`
     }
@@ -886,6 +890,18 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if((a==="ref_from_step"||a==="ref_start")&&q("#review")&&!q("#review").checked){
             q("#review").focus()
             return err("Сначала проверьте загруженные кадры и отметьте подтверждение в редакторе.")
+        }
+        if(a==="ask_forget"){
+            const box=q(".forget")
+            box.dataset.step=rows[i].id
+            box.querySelector("h2").textContent="Удалить фото шага "+(i+1)+"?"
+            return box.showModal()
+        }
+        if(a==="forget_photo"){
+            const box=el.closest("dialog")
+            box.close()
+            return send(a,{title:q("#title").value,confirm:true,step_id:box.dataset.step,
+                rows:rows.map(({id,text})=>({id,text}))})
         }
         if(a==="delete")return q("dialog").showModal()
         if(a==="confirm")return send("delete")

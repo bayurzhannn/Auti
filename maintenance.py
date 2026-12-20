@@ -46,6 +46,21 @@ def maintain():
     import library
 
     registry.purge()
+    with library._lock, accounts.database() as db:
+        for owner, body in db.execute("SELECT id,body FROM families LEFT JOIN drafts ON family=id"):
+            protected = manage.draft_objects(owner, body) if body else set()
+            folder = accounts.INSTANCE / "families" / owner / "generated"
+            if folder.is_symlink() or not folder.is_dir() or folder.parent.is_symlink():
+                continue
+            for path in folder.iterdir():
+                if (
+                    path not in protected
+                    and not path.is_symlink()
+                    and path.is_file()
+                    and path.suffix in (".jpg", ".webp", ".png", ".json")
+                    and path.stat().st_mtime < time.time() - 86400
+                ):
+                    path.unlink(missing_ok=True)
     folder = accounts.INSTANCE / "backups"
     for path in folder.glob("pilot-*"):
         if path.stat().st_mtime < time.time() - 28 * 86400 and path.resolve().parent == folder.resolve():

@@ -217,6 +217,7 @@ def open_quest(choice):
         ss.notice += " Сохранение создаст отдельную копию."
     ss.screen = "preview"
     ss.original = None if ss.notice else snapshot()
+    ss.opened_hash = registry.checksum(ss.directory/"steps.json") if ss.directory else None
 
 
 def create(event):
@@ -418,7 +419,7 @@ def confirm_frames(approved, *, personal_only=False):
         if personal_only and item.get("source") not in PERSONAL:
             continue
         path = ss.images.get(item["id"])
-        if not path or path == PLACEHOLDER:
+        if not path or path == PLACEHOLDER or item.get("source") == "placeholder":
             raise ValueError("Сначала добавьте картинки для всех шагов.")
         if item.get("clip"):
             clips.checked_bytes(ss.clips.get(item["id"]), item["clip"])
@@ -458,6 +459,7 @@ def save(play, event):
                     if s.get("clip")}
         ss.images = {s["id"]: ss.directory / f"step_{n}.jpg" for n, s in enumerate(ss.steps, 1)}
         ss.original = snapshot()
+        ss.opened_hash = registry.checksum(ss.directory/"steps.json")
         current = family.key(ss.directory)
         if ss.uid and current != ss.uid:
             progress("migrate", current)
@@ -474,6 +476,52 @@ def save(play, event):
 
 def snapshot():
     return (ss.title, [label(s) for s in ss.steps])
+
+
+def forget_photo(event):
+    """Remove only the selected saved step, including its history and redundant cache files."""
+    directory = ss.directory
+    ident = event.get("step_id")
+    if (not directory or event.get("confirm") is not True or ss.original != snapshot()
+            or event.get("title") != ss.title
+            or event.get("rows") != [{"id":s["id"],"text":s["text"]} for s in ss.steps]):
+        raise ValueError("Сначала сохраните изменения или откройте квест заново.")
+    pos = next((i for i,s in enumerate(ss.steps) if s["id"] == ident), None)
+    if pos is None:
+        raise ValueError("Выберите сохранённый шаг.")
+    with library._lock:
+        library._check(directory)
+        if ss.get("opened_hash") != registry.checksum(directory/"steps.json"):
+            raise ValueError("Квест изменился. Откройте его заново.")
+        title, steps = library.load_task(directory)
+        index = pos+1
+        item = steps[pos]
+        if item.get("source") not in PERSONAL and not item.get("history") and not item.get("clip"):
+            raise ValueError("Для этого шага нет личных материалов.")
+        originals = [directory/f"step_{index}.{ext}" for ext in ("jpg","webp")]
+        originals.extend((directory/"history").glob(f"{index}-*.jpg"))
+        hashes = {registry.checksum(p) for p in originals if p.is_file() and not p.is_symlink()}
+        images = [directory/f"step_{n}.jpg" for n in range(1,len(steps)+1)]
+        videos = [directory/f"step_{n}.webp" for n in range(1,len(steps)+1)]
+        for key in ("clip","clip_reviewed","reviewed","trace","history","seed","color","model"):
+            item.pop(key,None)
+        result = art.local(item,ss.seed)
+        item["source"] = result.source
+        images[pos] = result.path
+        history = [[(directory/"history"/f"{n}-{ver}.jpg",m)
+                    for ver,m in enumerate(s.get("history",[]),1)] for n,s in enumerate(steps,1)]
+        library.save_task(title,steps,images,directory,clips=videos,versions=history)
+        editor.clear()
+        open_quest(directory)
+        # Replaced step files are removed by save_task. Identical independent saved quests stay intact.
+        cache = art.cache_dir()
+        if cache.is_dir() and not cache.is_symlink():
+            for file in cache.iterdir():
+                if (file.suffix in (".jpg",".webp",".png") and not file.is_symlink()
+                        and file.is_file() and registry.checksum(file) in hashes):
+                    file.unlink(missing_ok=True)
+                    file.with_suffix(".json").unlink(missing_ok=True)
+        ss.notice = "Фото и версии удалены из этого шага. Проверьте замену перед занятием."
 
 
 def start_reference(from_home=False, *, photo_step=None):
@@ -624,6 +672,9 @@ def dispatch(event):
             create(event)
     elif ss.screen == "preview":
         ss.notice = ""
+        if action == "forget_photo":
+            forget_photo(event)
+            return
         if action == "delete" and ss.directory:
             library.delete_task(ss.directory)
             editor.clear()

@@ -69,6 +69,25 @@ def import_legacy(row):
     return len(tasks)
 
 
+def draft_objects(owner, body):
+    """Resolve only media actually referenced by the owner's server-issued draft."""
+    root = accounts.INSTANCE / "families" / owner
+    folder = root / "generated"
+    files = set()
+
+    def collect(value):
+        if value.get("_src") == "private" and isinstance(value.get("path"), str):
+            path = root / value["path"]
+            if (path.parent == folder and not folder.is_symlink() and not path.is_symlink()
+                    and root.resolve().parent == (accounts.INSTANCE / "families").resolve()
+                    and path.suffix in (".jpg", ".png", ".webp") and path.is_file()):
+                files.add(path)
+        return value
+
+    json.loads(body, object_hook=collect)
+    return files
+
+
 def backup():
     """Run with the server stopped. Exclude session credentials, caches and deleted quests."""
     folder = accounts.INSTANCE / "backups"
@@ -84,11 +103,16 @@ def backup():
             target.execute("DELETE FROM step_images WHERE media_id NOT IN (SELECT id FROM media)")
             target.execute("DELETE FROM steps WHERE quest IN (SELECT id FROM quests WHERE deleted IS NOT NULL)")
             target.execute("DELETE FROM quests WHERE deleted IS NOT NULL")
+            referenced = set()
+            for owner, body in target.execute("SELECT family,body FROM drafts"):
+                referenced.update(draft_objects(owner, body))
             target.commit()
             target.execute("VACUUM")
         archive = Path(temp) / "snapshot.zip"
         with ZipFile(archive, "x") as stream:
             stream.write(snapshot, snapshot.name)
+            for path in sorted(referenced):
+                stream.write(path, path.relative_to(accounts.INSTANCE).as_posix())
             for root in (accounts.INSTANCE / "families").glob("*/library"):
                 for path in root.rglob("*"):
                     if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
