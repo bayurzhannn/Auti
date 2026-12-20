@@ -1,0 +1,112 @@
+@font-face{font-family:Manrope;src:url("Manrope.ttf") format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:Nunito;src:url("Nunito.ttf") format("truetype");font-weight:200 1000;font-display:swap}
+:root{--ink:#193a37;--muted:#506662;--brand:#126454;--border:#ccd9d4;--soft:#edf3ed;--paper:#fff;--shadow:none}
+body{margin:0;background:#f8f8f4;color:var(--ink);font:530 16px/1.5 Manrope,Arial,sans-serif}
+.boot{margin:25vh auto;text-align:center;max-width:480px}
+.boot button{margin:20px auto}
+main.welcome{display:grid;grid-template-columns:1.05fr 1fr;min-height:100dvh;max-width:none;padding:0;background:#fffefa}
+.cover{display:flex;flex-direction:column;overflow:hidden;background:#e6efe6;padding:clamp(32px,6vh,68px) 0 0 5vw}
+.welcome .cover .logo{font-size:29px;letter-spacing:-1.3px}
+.intro{margin:clamp(48px,8vh,116px) 0 34px;font:normal clamp(38px,4.1vw,76px)/1.06 Georgia,"Times New Roman",serif;
+ color:#153e36;letter-spacing:-.045em}
+.intro em{color:#246654}
+.still{flex:1;position:relative;min-height:290px;margin-left:2vw;border-radius:48% 0 0 0 / 46% 0 0 0}
+.still img{border-radius:inherit;width:100%;height:100%;position:absolute;object-position:63% 50%}
+.trail{position:absolute;width:39%;max-width:300px;left:-7vw;bottom:10%}
+.access{padding:52px 32px;display:grid;place-items:center}
+.access form{width:min(100%,404px);min-width:0}
+.kicker{font-size:12px;font-weight:800;letter-spacing:.14em;color:#36695a;text-transform:uppercase;display:flex;align-items:center;gap:10px}
+.kicker::before{content:"";width:26px;height:3px;background:#d3983c;border-radius:2px}
+main.welcome .access h1{font-size:clamp(29px,2.6vw,42px);margin-top:15px;letter-spacing:-.05em}
+.access p{margin:12px 0 30px;max-width:372px}
+.welcome label,#panel label{font-size:15px;font-weight:680}
+#signin input:not([type=checkbox]),#panel :is(input,textarea,select){background:white;color:var(--ink);border:1px solid #becdc6;font-weight:560;
+ min-height:54px;border-radius:12px}
+#panel textarea{width:100%;font:inherit;padding:12px;resize:vertical;margin-top:8px}
+.secret{display:block;position:relative}
+.secret input{padding-right:52px}
+.secret button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:46px;min-height:46px;color:#52736d}
+.secret button[aria-pressed=false] .slash{display:none}
+.access form .consentLine{display:flex;gap:12px;align-items:flex-start;font-size:14px;cursor:pointer}
+.consentLine input{width:21px;height:21px;min-height:0;margin:1px 0;flex:none;accent-color:var(--brand)}
+.access form .primary,#panel .primary{font-size:16px;min-height:54px;margin-top:24px;border-radius:12px;gap:16px}
+.switcher{font-size:15px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;gap:6px}
+#signin .link{padding:0 3px;font-weight:780}
+.access details{margin:13px 0 0;border-top:1px solid var(--border);color:#506662;font-size:14px;padding-top:17px}
+.access summary{cursor:pointer;text-align:center;list-style:none}
+.access summary::after{content:" ＋";color:var(--brand)}
+.access details[open] summary::after{content:" −"}
+.access details p{margin:10px 0}
+.problem{color:#883a25;margin-top:18px;font-size:15px;font-weight:650}
+#panel{border-radius:20px;padding:22px 28px 30px;max-width:calc(100vw - 26px)}
+#panel .line{margin-bottom:16px}
+#panel .line button{font-size:26px;width:44px;min-height:44px}
+#panel .fill:not(.primary){border-radius:12px;font-size:15px;min-height:50px;margin-top:10px;font-weight:680}
+#identity{overflow-wrap:anywhere}
+#panel h2{font-size:24px;letter-spacing:-.04em}
+main.homePage{max-width:1680px}
+.homePage .rail{background:#173f39;color:#fffdf5;border:0;overflow:auto}
+.homePage .rail .logo span{color:#9ddac0}
+.rail .logo img{filter:brightness(1.35)}
+.rail button{color:#e1eee7}
+.rail nav button.active{background:#dceee0;color:#153f35}
+.rail button:enabled:hover{color:#fff;background:#2f5a50;border-color:transparent}
+.rail :focus-visible{outline-color:#f3c776}
+.railEnd{border-color:#42645d}
+.profileRow{display:flex;align-items:center;margin-top:16px;padding-top:15px;border-top:1px solid #42645d}
+.profileRow button:first-child{flex:1;min-width:0}
+.profileRow button:last-child{width:44px;justify-content:center;padding:4px}
+.profileRow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shelf .hero{background:#f3ecdd;border:none;min-height:255px;border-radius:18px}
+.shelf .hero::after{background:url("room.png") 60% 54%/cover no-repeat;width:43%;border-radius:43% 0 0 0 / 88% 0 0 0}
+.hero .kicker{margin-bottom:12px;color:#62542f;font-size:11px}
+.homePage .shelf .hero h2{font:normal clamp(28px,2.9vw,48px)/1.06 Georgia,"Times New Roman",serif;letter-spacing:-.04em}
+.shelf .hero p{margin:10px 0 18px}
+.shelf .heroButtons button.link{min-height:42px}
+.shelf .hero .heroButtons{gap:4px 17px}
+@media(max-width:975px){
+ .profileRow{border:0;margin:0;padding:0}
+ .profileRow button:last-child{display:none}
+ .rail .logo img{margin-right:5px!important}
+ .rail .logo{font-size:22px!important}
+ .shelf .hero::after{width:40%}
+ .cover{padding-left:4vw}
+ .intro{font-size:4.3vw}
+}
+@media(max-width:800px){
+ .rail{grid-template-columns:1fr auto;gap:8px;padding:9px 16px}
+ .rail nav{grid-area:2/1/3/3;justify-content:space-between}
+ .rail nav button{flex:1;justify-content:center}
+ main.welcome{display:block}
+ .welcome .cover{padding:24px 7vw 18px;position:relative;min-height:156px;justify-content:center}
+ .welcome .cover .logo{font-size:23px}
+ .welcome .cover .logo img{width:30px}
+ .intro{font-size:clamp(20px,5vw,32px);margin:14px 0 0}
+ .still{position:absolute;right:0;top:0;bottom:0;width:40%;min-height:0;border-radius:65% 0 0 0 / 86% 0 0 0}
+ .still img{object-position:70% 54%}
+ .trail{display:none}
+ .access{padding:32px 7vw}
+ .access .kicker{display:none}
+ .welcome .access h1{margin-top:0!important}
+ .access p{margin:10px 0 20px}
+ .access form .primary{margin-top:20px}
+ .access details{margin-top:4px}
+}
+@media(max-width:620px){
+ .shelf .hero::after{width:34%;background-position:58% center;border-radius:68% 0 0 0 / 42% 0 0 0}
+ .homePage .shelf .hero h2{font-size:25px}
+ .shelf .hero .kicker{display:none}
+ .shelf .hero .heroButtons{display:grid;justify-items:start;gap:2px}
+ .shelf .hero button.link{font-size:13px;gap:5px}
+ .shelf .hero p{margin:8px 0 12px}
+ .shelf .hero{padding:18px 16px 10px;min-height:192px}
+ #panel{padding:16px 20px 22px}
+}
+@media(max-width:365px){
+ .homePage .rail{padding-inline:8px}
+ .railEnd button{width:42px}
+ .shelf .hero .heroButtons button{font-size:12px!important;gap:4px;padding-inline:5px}
+ .shelf .hero h2{font-size:22px!important}
+ .switcher{font-size:14px}
+ .access{padding-inline:6vw}
+}

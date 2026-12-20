@@ -6,6 +6,10 @@ from threading import RLock
 
 from uuid import uuid4
 from common import atomic_write, failure
+from contextlib import nullcontext
+
+import accounts
+import workspace
 import library
 
 DEFAULTS = {"voice": "button", "next": False, "calm": True,
@@ -29,11 +33,19 @@ def settings(data):
     return result
 
 
-def read():
+def read(db=None):
     with _lock:
-        path = library.LIBRARY / ".family.json"
+        uid = workspace.family_id.get()
+        if uid and db is None:
+            with accounts.database() as conn:
+                return read(conn)
+        path = library.root() / ".family.json"
         try:
-            data = json.loads(path.read_text("utf8")) if path.exists() else {}
+            if uid:
+                raw = db.execute("SELECT profile FROM families WHERE id=?", (uid,)).fetchone()
+                data = json.loads(raw[0])
+            else:
+                data = json.loads(path.read_text("utf8")) if path.exists() else {}
             if not isinstance(data, dict) or not isinstance(data.get("settings", {}), dict):
                 raise ValueError()
             for name in ("stars", "plan"):
@@ -48,6 +60,8 @@ def read():
                         raise ValueError()
         except (ValueError, AttributeError, TypeError, KeyError) as exc:
             failure("family data", exc)
+            if uid:
+                raise OSError("Повреждён профиль семьи") from exc
             path.rename(path.with_name(f".family-damaged-{uuid4().hex}.json"))
             data = {}
         return dict(settings=settings(data.get("settings", {})), plan=data.get("plan", []),
@@ -56,8 +70,9 @@ def read():
 
 
 def change(action, uid="", value=None):
-    with _lock:
-        data = read()
+    owner = workspace.family_id.get()
+    with _lock, (accounts.database(True) if owner else nullcontext()) as db:
+        data = read(db)
         today = date.today().isoformat()
         if action == "settings":
             data["settings"] = settings(value)
@@ -99,7 +114,11 @@ def change(action, uid="", value=None):
             raise ValueError("Неверная команда.")
         cutoff = (date.today() - timedelta(days=27)).isoformat()
         data["history"] = {k: v for k, v in data["history"].items() if k >= cutoff}
-        atomic_write(library.LIBRARY / ".family.json", json.dumps(data, ensure_ascii=False).encode())
+        raw = json.dumps(data, ensure_ascii=False)
+        if owner:
+            db.execute("UPDATE families SET profile=? WHERE id=?", (raw, owner))
+        else:
+            atomic_write(library.root() / ".family.json", raw.encode())
         return data
 
 

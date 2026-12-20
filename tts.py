@@ -1,4 +1,4 @@
-"""Optional network voice. Always invoked outside the Streamlit render thread."""
+"""Optional network voice. Always invoked outside the request thread."""
 import asyncio
 import hashlib
 import os
@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 import edge_tts
 
+import workspace
 from common import BASE_DIR, failure
 
 VOICE = os.getenv("TTS_VOICE", "ru-RU-DmitryNeural")
@@ -15,9 +16,14 @@ ENABLED = os.getenv("TTS_ENABLED", "false").lower() == "true"
 CACHE_DIR = BASE_DIR / "illustrations" / "audio_cache"
 
 
+def cache_dir():
+    return workspace.directory("speech", CACHE_DIR)
+
+
+
 def _cache_path(text: str) -> Path:
     key = hashlib.sha256(f"{VOICE}|{RATE}|{text}".encode()).hexdigest()
-    return CACHE_DIR / f"{key}.mp3"
+    return cache_dir() / f"{key}.mp3"
 
 
 def speak_step(text: str) -> Path | None:
@@ -25,12 +31,12 @@ def speak_step(text: str) -> Path | None:
         return None
     path = _cache_path(text)
     try:
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache_dir().mkdir(parents=True, exist_ok=True)
         if path.exists() and path.stat().st_size > 512:
             with path.open("rb") as src:
                 if src.read(1):
                     return path
-        with TemporaryDirectory(dir=CACHE_DIR) as folder:
+        with TemporaryDirectory(dir=cache_dir()) as folder:
             temp = Path(folder) / "voice.mp3"
             asyncio.run(asyncio.wait_for(_generate(text, temp), timeout=7))
             if temp.stat().st_size < 512:

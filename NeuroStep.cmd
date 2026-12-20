@@ -12,7 +12,7 @@ if errorlevel 1 (
     "%PY%" -m pip install -r requirements.txt || goto fail
     copy /y /b requirements.txt ".venv\installed.txt" >nul
 )
-"%PY%" -m streamlit run app.py --server.address 127.0.0.1
+"%PY%" serve.py --open
 if not errorlevel 1 exit /b 0
 :fail
 echo Please check Python, your connection, and docs\README.md.

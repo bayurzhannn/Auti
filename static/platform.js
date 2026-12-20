@@ -1,0 +1,244 @@
+import render from "./view.js"
+
+const platform = document.querySelector("#platform")
+const panel = document.querySelector("#panel")
+panel.addEventListener("close",()=>{ if(!panel.open)panel.replaceChildren() })
+const channel = "BroadcastChannel" in window ? new BroadcastChannel("neurostep") : null
+const mark = '<div class="logo"><img src="/app/static/mark.svg" alt="">Neuro<span>Step</span></div>'
+const arrow = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>'
+const failure = '<div role="alert" class="problem" hidden></div>'
+let session, active, lifetime = 0, invite = false
+const password = (name, title, fresh=false) =>
+    `<label>${title}<span class="secret">
+       <input name="${name}" required autocomplete="${fresh?"new":"current"}-password" type="password" maxlength="128" ${fresh?'minlength="12" placeholder="От 12 символов"':""}>
+       <button class="quiet" type="button" data-eye aria-label="Показать пароль" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/><path class="slash" d="M4 4L20 20"/></svg>
+       </button></span></label>`
+
+function clear(){
+    ++lifetime
+    panel.close()
+    panel.replaceChildren()
+    const main = platform.querySelector("main")
+    clearTimeout(main.timer)
+    clearTimeout(main.speechTimer)
+    main.audio?.pause()
+    window.speechSynthesis?.cancel()
+    const next = document.createElement("main")
+    next.lang = "ru"
+    main.replaceWith(next)
+    active = null
+    session = null
+    return next
+}
+
+async function api(route, data={}){
+    const response = await fetch("/api/"+route, {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({...data, session}), credentials:"same-origin", cache:"no-store",
+        signal:AbortSignal.timeout(90000)
+    })
+    const body = await response.json()
+    if(!response.ok) throw Object.assign(new Error(body.error), {status:response.status})
+    return body
+}
+
+function message(error){
+    return error.status ? error.message : "Не удалось связаться с NeuroStep. Проверьте соединение и повторите попытку."
+}
+
+function showIssue(box, text){
+    const alert = box.querySelector(".problem")
+    alert.textContent = text
+    alert.hidden = false
+}
+
+function welcome(register=false, note=""){
+    const main = clear()
+    main.className = "welcome"
+    document.title = "NeuroStep · " + (register ? "Регистрация" : "Вход")
+    main.innerHTML = `
+      <section class="cover">
+        ${mark}
+        <div class="intro">Повседневные дела<br><em>шаг за шагом</em></div>
+        <div class="still"><img alt="" src="/app/static/desk.png">
+          <svg class="trail" viewBox="0 0 245 176" aria-hidden="true">
+            <path d="M-4 8C120 11 101 153 58 108S139 30 196 137" fill="none" stroke="#206453" stroke-width="3" stroke-dasharray="6 9" stroke-linecap="round"/>
+            <path fill="#f3b446" stroke="#fff5d8" stroke-width="4" d="M203 107q6-11 12 1l5 12 16 2q10 3 2 11l-11 10 2 16q0 9-9 5l-13-7-15 6q-9 3-7-8l3-14-11-11q-6-8 4-10l15-1Z"/>
+          </svg>
+        </div>
+      </section>
+      <section class="access">
+        <form id="signin" method="post">
+          <div class="kicker">Семейный кабинет</div>
+          <h1>${register?"Создайте аккаунт":"Вход для родителей"}</h1>
+          <p>${register?"Один аккаунт для семьи. Пожалуйста, не указывайте имя ребёнка.":"Здесь хранятся ваши квесты, план дня и история занятий."}</p>
+          <label>Логин<input name="login" required autocomplete="username" autocapitalize="none" spellcheck="false"
+            minlength="3" maxlength="32" placeholder="${register?"Например, solnyshko":"Ваш логин"}"></label>
+          ${password("password","Пароль",register)}
+          ${register && invite?'<label>Код приглашения<input name="code" required autocomplete="off" maxlength="64"></label>':""}
+          ${register?`<label class="consentLine"><input name="adult" type="checkbox" required>
+            <span>Я взрослый и согласен на хранение материалов семьи и прогресса на сервере NeuroStep.</span></label>`:""}
+          ${failure}
+          <button class="primary fill" type="submit">${register?"Создать аккаунт":"Войти"} ${arrow}</button>
+          <div class="switcher">${register?"Уже есть аккаунт?":"Впервые здесь?"}
+            <button type="button" class="link" id="switch">${register?"Войти":"Создать аккаунт"}</button>
+          </div>
+          <details><summary>${register?"Что сохраняется в кабинете?":"Забыли пароль?"}</summary>
+             <p>${register?"Логин, настройки, квесты, фото и история занятий. На этом сервере доступ к файлам также есть у администратора. Проверяйте снимки перед показом ребёнку.":"Попросите организатора пилота сбросить пароль для вашего логина. Передавать старый пароль не нужно."}</p>
+          </details>
+        </form>
+      </section>`
+    const form = main.querySelector("form")
+    if(note) showIssue(form,note)
+    form.querySelector("#switch").onclick = ()=>welcome(!register)
+    form.onsubmit = e=>{
+        e.preventDefault()
+        submit(form, register?"register":"login", async ()=>{
+            channel?.postMessage("changed")
+            await boot()
+        })
+    }
+}
+
+async function submit(form, route, done){
+    const submitter = form.querySelector("[type=submit]")
+    if(submitter.disabled) return
+    submitter.disabled = true
+    const version = lifetime
+    const data = Object.fromEntries(new FormData(form))
+    if(data.adult) data.adult = true
+    try {
+        const body = await api(route,data)
+        if(version === lifetime) await done(body)
+    } catch(error){
+        if(version !== lifetime)return
+        if(error.status === 401 || error.status === 409) return boot()
+        showIssue(form, message(error))
+    } finally {
+        submitter.disabled = false
+    }
+}
+
+function modal(title, html, dismiss=true){
+    panel.innerHTML = `<div class="line"><h2 id="panelTitle">${title}</h2>
+      ${dismiss?'<button type="button" class="quiet" data-close aria-label="Закрыть">×</button>':""}</div>${html}`
+    panel.oncancel = dismiss ? null : event=>event.preventDefault()
+    if(!panel.open)panel.showModal()
+    panel.querySelector("[data-close]")?.addEventListener("click",()=>panel.close())
+}
+
+function profile(){
+    modal("Мой аккаунт", `<p id="identity"></p>
+      <button type="button" class="fill" data-account="feedback">Оставить отзыв о пилоте</button>
+      <button type="button" class="fill" data-account="password">Сменить пароль</button>
+      <button type="button" class="fill quiet" data-account="logout">Выйти из аккаунта</button>`)
+    panel.querySelector("#identity").textContent = active.login
+}
+
+function account(action){
+    if(action==="profile")return profile()
+    const [title,html,button] = {
+        logout:["Выйти из аккаунта?", "<p>Сохранённые квесты останутся в кабинете.</p>", "Выйти"],
+        unlock:["Родителю", '<p>Чтобы вернуться в кабинет, введите пароль взрослого.</p>'+password("password","Пароль"), "Вернуться"],
+        password:["Сменить пароль", "<p>После смены пароля понадобится заново войти на всех устройствах.</p>"+
+                  password("password","Текущий пароль")+password("replacement","Новый пароль",true), "Сохранить пароль"],
+        feedback:["Отзыв о пилоте", `<p>Отзыв получит организатор пилота. Не указывайте имена детей и другие личные данные.</p>
+           <label>Тема<select name="topic"><option value="issue">Возникла трудность</option>
+            <option value="idea">Есть предложение</option><option value="success">Что помогло</option></select></label>
+           <label>Сообщение<textarea name="comment" required maxlength="1000" rows="4"></textarea></label>`, "Отправить отзыв"]
+    }[action]
+    modal(title,`<form method="post">${html}${failure}<button type="submit" class="primary fill">${button}</button></form>`)
+    const form = panel.querySelector("form")
+    form.querySelector("input")?.focus()
+    form.onsubmit = event=>{
+        event.preventDefault()
+        submit(form,action,body=>{
+            if(action==="feedback")return modal("Спасибо за отзыв",'<p>Сообщение сохранено для организатора пилота.</p>')
+            if(action==="unlock"){
+                panel.close()
+                panel.replaceChildren()
+                channel?.postMessage("changed")
+                return show(body)
+            }
+            channel?.postMessage("changed")
+            invite = body.invitation
+            welcome(false,action==="password"?"Пароль изменён. Войдите заново.":"")
+        })
+    }
+}
+
+document.addEventListener("click", e=>{
+    const eye = e.target.closest("[data-eye]")
+    if(eye){
+        const input = eye.previousElementSibling
+        input.type = input.type==="password" ? "text" : "password"
+        eye.setAttribute("aria-pressed",String(input.type==="text"))
+        eye.setAttribute("aria-label",input.type==="text"?"Скрыть пароль":"Показать пароль")
+        return
+    }
+    const button = e.target.closest("[data-account]")
+    if(button && session)return account(button.dataset.account)
+})
+
+function recover(error,retry){
+    if(error.status===401)return boot()
+    const stale = [403,409,413].includes(error.status)
+    modal("Откроем текущий экран?",`<p></p><button class="primary fill" id="retry">${stale?"Обновить":"Повторить"}</button>`,false)
+    panel.querySelector("p").textContent=message(error)
+    panel.querySelector("#retry").onclick=()=>{
+        panel.close()
+        if(stale)boot()
+        else retry()
+    }
+}
+
+function show(body){
+    if(!body.signedIn){
+        invite = body.invitation
+        return welcome()
+    }
+    active = body.view
+    session = body.session
+    document.title = "NeuroStep · " + (["player","finale","locked"].includes(active.screen)?"Занятие":"Семейный кабинет")
+    if(active.screen==="locked"){
+        const main = platform.querySelector("main")
+        main.className = ""
+        main.innerHTML = '<section class="boot"><h1>Занятие приостановлено</h1><button class="primary" data-account="unlock">Родителю</button></section>'
+        return
+    }
+    const version = lifetime
+    const send = async (_,event)=>{
+        if(version!==lifetime)return
+        if(["player","finale"].includes(active.screen) && ["edit","home"].includes(event.action)){
+            // Re-enable pause, help and resume if the parent cancels the prompt.
+            show(body)
+            return account("unlock")
+        }
+        try{
+            const result=await api("action",event)
+            if(result.view?.screen==="player" && !["player","finale"].includes(active?.screen)){
+                channel?.postMessage("changed")
+            }
+            if(version===lifetime)show(result)
+        }catch(error){
+            if(version===lifetime)recover(error,()=>send(_,event))
+        }
+    }
+    render({parentElement:platform,data:active,setTriggerValue:send})
+}
+
+async function boot(){
+    clear()
+    const version=lifetime
+    try{
+        const data=await api("view")
+        if(version===lifetime)show(data)
+    }catch(error){
+        if(version===lifetime)recover(error,boot)
+    }
+}
+if(channel)channel.onmessage=()=>boot()
+window.addEventListener("pagehide",clear)
+window.addEventListener("pageshow",event=>{if(event.persisted)boot()})
+boot()

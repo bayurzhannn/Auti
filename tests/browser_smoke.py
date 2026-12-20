@@ -46,7 +46,7 @@ def edit_series(payload):
 reference.edit_api = edit_series
 generator._chat_groq = plan
 image_gen._generate_hf = generate
-exec(compile(Path("app.py").read_text(encoding="utf8"), "app.py", "exec"))
+from webapp import app
 """
 
 
@@ -60,11 +60,46 @@ def check(url, directory):
         page.on("response", lambda resp: errors.append(resp.url) if resp.status >= 400 else None)
         page.set_default_timeout(30000)
         expect.set_options(timeout=15000)
+        def capture(name):
+            if folder := os.getenv("SMOKE_SCREENS"):
+                page.screenshot(path=str(Path(folder) / (name + ".png")))
+
+        secret = "testing this pilot"
         page.goto(url)
+        page.locator("#signin").wait_for()
+        capture("welcome")
+        page.set_viewport_size({"width": 375, "height": 812})
+        capture("welcome-mobile")
+        page.locator("#switch").click()
+        page.fill("[name=login]", "pilot")
+        page.fill("[name=password]", secret)
+        page.check("[name=adult]")
+        page.click("#signin [type=submit]")
+        page.locator(".hero").wait_for()
+        capture("library-mobile")
+        page.set_viewport_size({"width": 1366, "height": 850})
+        capture("library-desktop")
+        page.click("[data-account=profile]")
+        page.click("[data-account=feedback]")
+        page.fill("#panel textarea", "Открылось на телефоне")
+        page.click("#panel [type=submit]")
+        expect(page.locator("#panelTitle")).to_contain_text("Спасибо")
+        page.click("#panel [data-close]")
+        page.click(".rail [data-account=logout]")
+        page.click("#panel [type=submit]")
+        page.fill("[name=login]", "pilot")
+        page.fill("[name=password]", secret)
+        page.click("#signin [type=submit]")
+        page.locator(".hero").wait_for()
+        page.reload()
         page.locator(".hero").wait_for()
 
         def click(action):
             page.locator(f'[data-action="{action}"]').first.click()
+            if action == "edit":
+                page.fill("#panel [name=password]", secret)
+                page.click("#panel [type=submit]")
+                page.locator(".editor").wait_for()
 
         for title, steps in quests.items():
             print("Testing", title, flush=True)
@@ -120,6 +155,8 @@ def check(url, directory):
         page.locator(".inspect [data-action=cancel]").click()
         click("play")
         click("next")
+        expect(page.locator(".player strong")).to_contain_text("Шаг 2")
+        page.reload()
         expect(page.locator(".player strong")).to_contain_text("Шаг 2")
         click("help")
         expect(page.locator(".pause")).to_contain_text("Позови взрослого")
@@ -200,6 +237,9 @@ def check(url, directory):
         click("pause")
         click("continue")
         click("next")
+        page.reload()
+        expect(page.locator(".player strong")).to_contain_text("Шаг 1")
+        click("next")
         click("help")
         click("continue")
         click("previous")
@@ -213,7 +253,7 @@ def check(url, directory):
         browser.close()
     assert not errors, errors
     assert len(list((directory / "calls").iterdir())) == sum(map(len, quests.values())) + 1
-    paths = list((directory / "library").glob("*/steps.json"))
+    paths = list((directory / "instance/families").glob("*/library/*/steps.json"))
     assert len(paths) == len(quests) + 2
     from_photo = 0
     personalized = 0
@@ -238,25 +278,22 @@ def main(directory):
     shutil.copytree(ROOT / "static", directory / "static")
     shutil.copytree(ROOT / "illustrations", directory / "illustrations",
                     ignore=shutil.ignore_patterns("generated", "audio_cache"))
-    (directory / ".streamlit").mkdir()
-    shutil.copy(ROOT / ".streamlit/config.toml", directory / ".streamlit")
     (directory / "calls").mkdir()
     (directory / "fixture.py").write_text(STUBS, encoding="utf8")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    env = dict(os.environ, LIBRARY_DIR="library", LOG_DIR="logs", LLM_BACKEND="groq",
+    env = dict(os.environ, NEUROSTEP_DATA="instance", NEUROSTEP_ORIGIN="", LIBRARY_DIR="library", LOG_DIR="logs", LLM_BACKEND="groq",
                GROQ_API_KEY="mock", HF_TOKEN="mock", POLLINATIONS_API_KEY="", TTS_ENABLED="false",
                REFERENCE_CLOUD_ENABLED="true", OPENAI_API_KEY="fixture-only", PYTHONPATH=str(directory))
-    server = subprocess.Popen([sys.executable, "-m", "streamlit", "run", "fixture.py",
-                               "--server.headless=true", "--server.address=127.0.0.1",
-                               f"--server.port={port}", "--server.fileWatcherType=none"],
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "fixture:app",
+                               "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
                               cwd=directory, env=env)
     try:
         for _ in range(40):
             try:
-                with urlopen(url + "/_stcore/health", timeout=1):
+                with urlopen(url + "/health", timeout=1):
                     break
             except OSError:
                 time.sleep(.25)

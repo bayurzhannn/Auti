@@ -11,10 +11,15 @@ from uuid import uuid4
 
 from PIL import Image
 
+import workspace
 from common import BASE_DIR, atomic_write
 
 LIBRARY = BASE_DIR / os.getenv("LIBRARY_DIR", "library")
 _lock = RLock()
+
+
+def root():
+    return workspace.directory("library", LIBRARY)
 
 
 def slug(task: str) -> str:
@@ -24,13 +29,15 @@ def slug(task: str) -> str:
 
 def list_tasks() -> list[Path]:
     with _lock:
-        return sorted((p for p in LIBRARY.glob("*") if not p.name.startswith(".")
+        return sorted((p for p in root().glob("*") if not p.name.startswith(".")
                        and not p.is_symlink() and (p / "steps.json").is_file()),
                       key=lambda p: (p / "steps.json").stat().st_mtime_ns, reverse=True)
 
 
 def load_task(d: Path) -> tuple[str, list[dict]]:
     with _lock:
+        if workspace.family_id.get():
+            _check(d)
         data = json.loads((d / "steps.json").read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("task"), str) or not isinstance(data.get("steps"), list) or not data["steps"]:
         raise ValueError("Повреждённый квест")
@@ -44,20 +51,20 @@ def load_task(d: Path) -> tuple[str, list[dict]]:
 
 
 def _check(d):
-    if d not in list_tasks() or d.resolve().parent != LIBRARY.resolve():
+    if d not in list_tasks() or d.resolve().parent != root().resolve():
         raise ValueError("Квест больше недоступен.")
 
 
 def save_task(task: str, steps: list[dict], images=None, directory=None, clips=None) -> Path:
     with _lock:
-        LIBRARY.mkdir(parents=True, exist_ok=True)
-        d = directory or LIBRARY / slug(task)
+        root().mkdir(parents=True, exist_ok=True)
+        d = directory or root() / slug(task)
         if directory:
             _check(d)
         elif d.exists():
-            d = LIBRARY / (slug(task) + "_" + uuid4().hex[:8])
-        stage = LIBRARY / (".new-" + uuid4().hex)
-        backup = LIBRARY / (".old-" + uuid4().hex)
+            d = root() / (slug(task) + "_" + uuid4().hex[:8])
+        stage = root() / (".new-" + uuid4().hex)
+        backup = root() / (".old-" + uuid4().hex)
         stage.mkdir()
         try:
             if directory:
@@ -113,7 +120,7 @@ def save_task(task: str, steps: list[dict], images=None, directory=None, clips=N
 def delete_task(d):
     with _lock:
         _check(d)
-        d.rename(LIBRARY / (".deleted-" + uuid4().hex))
+        d.rename(root() / (".deleted-" + uuid4().hex))
 
 
 def stats(d, counter=None):

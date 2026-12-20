@@ -35,7 +35,7 @@ main.homePage{max-width:1520px;padding:0}
 .shelf .page{padding-top:10px}
 .shelf .hero{border:1px solid #e5decb;background:#f2ebdb;min-height:242px;padding:30px 4.2%;border-radius:20px}
 .shelf .hero::after{content:"";position:absolute;z-index:-1;right:0;top:0;bottom:0;width:min(63%,448px);
- background:linear-gradient(to right,#f2ebdb,transparent 48%),url("app/static/room.png") right 51% / auto 124% no-repeat}
+ background:linear-gradient(to right,#f2ebdb,transparent 48%),url("room.png") right 51% / auto 124% no-repeat}
 .shelf .hero::before{display:none}
 .shelf .hero>div{position:relative;width:57%}
 .shelf .hero h2{font-size:clamp(24px,2.18vw,32px);line-height:1.18;letter-spacing:-.035em}
@@ -146,7 +146,7 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
  .rail .logo{font-size:22px!important}
  .shelf{padding-inline:26px}.shelf .grid{gap:16px}
  .shelf .hero>div{width:56%}
- .shelf .hero::after{width:54%;background-image:linear-gradient(to right,#f2ebdb,transparent 47%),url("app/static/room.png")}
+ .shelf .hero::after{width:54%;background-image:linear-gradient(to right,#f2ebdb,transparent 47%),url("room.png")}
  .shelf .desc{padding:14px 13px}.shelf .desc strong{font-size:16px}
  .shelf .desc i{display:none}
  .shelf .split{grid-template-columns:1fr}
@@ -190,7 +190,7 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
  .shelf .hero>div{width:63%}.shelf .hero h2{font-size:21px}
  .shelf .hero p{font-size:14px;line-height:1.42;margin:8px 0 13px}
  .shelf .hero .primary{font-size:14px;padding:8px 13px;min-height:44px}
- .shelf .hero::after{background-position:center,66% center;width:45%;background-image:linear-gradient(to right,#f2ebdb 0%,transparent 38%),url("app/static/room.png")}
+ .shelf .hero::after{background-position:center,66% center;width:45%;background-image:linear-gradient(to right,#f2ebdb 0%,transparent 38%),url("room.png")}
  .shelf .catalog{margin:13px 0 15px}
  .shelf .filters{width:100%;gap:0}.shelf .filters button{font-size:14px;min-height:44px;padding-bottom:6px}
  .amount{display:none}.shelf .grid{gap:14px 10px}

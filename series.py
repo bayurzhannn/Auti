@@ -39,7 +39,7 @@ BAD_FILE = "Нужен один лист с фотографиями в JPEG и�
 
 def prepared():
     """Discover local drafts by fixed template names, never by a client path."""
-    root = library.LIBRARY / ".drafts"
+    root = library.root() / ".drafts"
     available = {}
     if root.is_symlink() or not root.is_dir():
         return available

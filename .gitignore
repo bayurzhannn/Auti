@@ -13,3 +13,6 @@ library/
 logs/
 *.log
 .ruff_cache/
+
+instance/
+*.sqlite3*

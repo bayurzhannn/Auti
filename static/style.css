@@ -41,7 +41,7 @@ nav .icon{width:20px}
 .hero{isolation:isolate;position:relative;border-radius:32px;overflow:hidden;background:#fff0d5;
  padding:36px 50px;display:flex;align-items:center;min-height:325px}
 .hero::before{content:"";position:absolute;inset:0 0 0 36%;z-index:-1;
- background:linear-gradient(to right,#fff0d5 24%,transparent 49%),url("app/static/desk.png") right center/auto 112% no-repeat}
+ background:linear-gradient(to right,#fff0d5 24%,transparent 49%),url("desk.png") right center/auto 112% no-repeat}
 .hero h1{font-size:clamp(36px,3.95vw,53px);line-height:1.05;font-weight:920;letter-spacing:-.04em}
 .hero em{font-style:normal;color:var(--brand);position:relative}
 .hero em:after{content:"";position:absolute;bottom:0;left:2%;width:98%;height:12px;z-index:-1;transform:rotate(-1deg);background:var(--sun);border-radius:100% 65% 90% 60%}
@@ -167,7 +167,7 @@ progress{height:14px;accent-color:var(--brand)}
 @media(max-width:1080px){
  main{padding-inline:24px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
  nav button{font-size:15px;padding:6px}nav{gap:0}nav .icon{display:none}.tools{gap:8px}
- .hero{min-height:300px;padding:30px 36px}.hero::before{left:40%;background-image:linear-gradient(to right,#fff0d5,transparent 40%),url("app/static/desk.png")}
+ .hero{min-height:300px;padding:30px 36px}.hero::before{left:40%;background-image:linear-gradient(to right,#fff0d5,transparent 40%),url("desk.png")}
  .split{grid-template-columns:minmax(0,1.6fr) minmax(306px,1fr);gap:16px}
  .paper:not(.narrow){padding:18px}.go{font-size:17px}.go img{width:52px;height:52px}
  article{gap:10px}article .sort .symbol{width:40px}.fields .buttons{gap:1px}.fields .link{font-size:14px;gap:4px}
@@ -196,7 +196,7 @@ progress{height:14px;accent-color:var(--brand)}
  .hero{min-height:236px;padding:22px 18px;display:block;border-radius:23px;background:#fff0d5}
  .hero h1{font-size:clamp(25px,7.45vw,33px);letter-spacing:-.04em}
  .hero em:after{height:7px}
- .hero::before{inset:24% -17% 0 40%;background:linear-gradient(#fff0d5,transparent 23%),linear-gradient(to right,#fff0d5,transparent 42%),url("app/static/desk.png") 69% 60%/cover no-repeat}
+ .hero::before{inset:24% -17% 0 40%;background:linear-gradient(#fff0d5,transparent 23%),linear-gradient(to right,#fff0d5,transparent 42%),url("desk.png") 69% 60%/cover no-repeat}
  .hero p{width:58%;font-size:14px;line-height:1.35;margin:13px 0 16px}
  .hero .primary{gap:9px;padding:9px 14px;font-size:14px;min-height:50px;border-radius:14px}
  .catalog{margin:18px 0 13px;gap:12px}.search{width:160px}.search input{min-height:44px;font-size:15px}

@@ -4,6 +4,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const esc = s => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
         .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
     const icons = {
+        logout:"M10 4H4v16h6M9 12h12m-5-5 5 5-5 5",
         plus: "M12 5v14M5 12h14", back: "M11 5l-7 7 7 7M4 12h16",
         right: "M9 5l7 7-7 7", up:"M5 15l7-7 7 7", down:"M5 9l7 7 7-7",
         person:"M20 21a8 8 0 0 0-16 0M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
@@ -47,7 +48,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const prefs=d.prefs||{}
     const rows=(d.rows||[]).map(r=>({...r}))
     const tabs={home:["books","Библиотека"],day:["day","Мой день"],progress:["chart","Прогресс"]}
-    const tab=tabs[d.tab]?d.tab:"home"
+    const tab=Object.hasOwn(tabs,d.tab)?d.tab:"home"
     const cards=d.cards||[]
     const cardById=id=>cards.find(c=>c.id===id)
     const plan=(d.plan||[]).map(cardById).filter(Boolean)
@@ -177,7 +178,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     }
     function settings(){
         return `<dialog class="settings"><div class="line"><h2>Настройки семьи</h2>${iconBtn("cancel","close","Закрыть")}</div>
-            <p>Для всех квестов на этом компьютере.</p>${format(prefs.symbols)}
+            <p>Для всех квестов вашей семьи.</p>${format(prefs.symbols)}
             <div class="settingsPair">${voice(prefs.voice)}
             <label>Награда в конце<select id="reward">${choices({star:"Звезда",check:"Галочка",plain:"Только текст"},prefs.reward)}</select></label></div>
             ${soundTest(prefs.voice)}
@@ -192,13 +193,17 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <nav>${Object.entries(tabs).map(([id,[icon,text]])=>
                 btn("home",ic(icon)+text,id===tab?"active":"",`data-tab="${id}" ${id===tab?'aria-current="page"':""}`)).join("")}</nav>
             <div class="railEnd">${btn("guide",ic("help")+"<span>Как пользоваться</span>","quiet",attr("Как пользоваться"))}
-            ${btn("options",ic("settings")+"<span>Настройки семьи</span>","quiet",attr("Настройки семьи"))}</div>
+            ${btn("options",ic("settings")+"<span>Настройки семьи</span>","quiet",attr("Настройки семьи"))}
+            <div class="profileRow">
+              <button type="button" data-account="profile" class="quiet" aria-label="Мой аккаунт" title="Мой аккаунт">${ic("person")}<span>${esc(d.login)}</span></button>
+              <button type="button" data-account="logout" class="quiet" aria-label="Выйти" title="Выйти">${ic("logout")}</button>
+            </div></div>
             </aside><section class="shelf">${errors}${{home:library,day,progress}[tab]()}</section></div>
             ${settings()}<dialog class="guide"><div class="line"><h2>Первый квест</h2>${iconBtn("cancel","close","Закрыть")}</div>
             <h3>1. Выберите знакомое дело</h3><p>Откройте карточку и проверьте действия по порядку. Нажмите на картинку, чтобы увеличить её.</p>
             <h3>2. Подберите изображения</h3><p>Выберите фото или пиктограммы. «По фото дома» поможет оформить всю серию. К отдельному шагу можно добавить свой снимок или короткое видео.</p>
             <h3>3. Подготовьте экран</h3><p>В настройках семьи выберите звук, размер текста и вид награды. Передайте устройство ребёнку после нажатия «Начать квест».</p>
-            <p class="note">«Нужна помощь» предлагает показать экран взрослому рядом. Приложение не рассылает уведомления. Квесты и история общие для всех пользователей этого компьютера.</p></dialog>`
+            <p class="note">«Нужна помощь» предлагает показать экран взрослому рядом. Приложение не рассылает уведомления. Квесты и история доступны через семейный аккаунт. Для выхода из детского режима нужен пароль взрослого.</p></dialog>`
     }
     const filters={all:"Все",ready:"Готовые",own:"Мои",star:"Избранное"}
     function library(){
@@ -206,8 +211,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         return `<header class="libraryHead"><h1>Библиотека</h1>
             <label class="search">${ic("search")}<input type="search" aria-label="Найти квест" placeholder="Поиск по квестам" value="${esc(root.term)}"></label>
             ${newBtn}</header>
-            <section class="hero"><div><h2>Квест по фото дома</h2>
-            <p>Выберите дело и один снимок. Мы подготовим фотографии для каждого шага.</p>
+            <section class="hero"><div><div class="kicker">Фотостудия</div><h2>Квест по фото дома</h2>
+            <p>Сфотографируйте знакомое место и проверьте, как выглядит каждый шаг.</p>
              <div class="heroButtons">${btn("ref_start",ic("camera")+"Начать по фото","primary")}${btn("ref_example","Посмотреть пример"+ic("go"),"link")}</div></div></section>
             ${d.prepared?.length?`<section class="preparedSeries"><h2>На проверку</h2>
                 ${d.prepared.map(title=>btn("ref_prepared",esc(title)+ic("go"),"quiet",`data-preset="${esc(title)}"`)).join("")}</section>`:""}
@@ -219,7 +224,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     const layers={brush:"Щётка",cup:"Стакан",wall:"Стена"}
     const modes={
         colors:["На фоне вашего фото","Оставим один фон на всех шагах. Цвет щётки возьмём со снимка. Руки и форма щётки взяты из готовой серии."],
-        quick:["На фоне вашего фото","На каждом шаге покажем действие из готовой серии на фоне вашего снимка. Всё обрабатывается на этом компьютере."],
+        quick:["На фоне вашего фото","На каждом шаге покажем действие из готовой серии на фоне вашего снимка. Всё обрабатывается на сервере NeuroStep."],
         example:["Готовый пример",""],
         cloud:["Создать действия в этой комнате","OpenAI создаст по снимку единую серию. Ребёнок увидит по одному действию. Детали могут отличаться."]
     }
@@ -267,7 +272,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const header=`<header class="back">${btn("ref_exit",ic("back")+"Назад","quiet")}${logo}<span class="parent">Родителю</span></header>`
         if(busy)return `${header}<section class="working paper" aria-live="polite">
             <h1>${d.phase==="analysis"?"Проверяем снимок":d.phase==="unpack"?"Проверяем фотографии":"Готовим серию"}</h1>
-            ${d.phase==="generate"?`<p>Создаём все действия по вашему снимку одним запросом. Затем проверим каждый кадр.</p>`:d.phase==="unpack"?`<p>Разделяем лист на шаги и проверяем каждый кадр на наличие лиц.</p>`:d.phase==="analysis"?`<p>Проверка лиц и поиск предметов на этом компьютере.</p>`:`<p>Обработано ${d.finished} из ${d.targetCount}</p><progress value="${d.finished}" max="${d.targetCount}"></progress>`}
+            ${d.phase==="generate"?`<p>Создаём все действия по вашему снимку одним запросом. Затем проверим каждый кадр.</p>`:d.phase==="unpack"?`<p>Разделяем лист на шаги и проверяем каждый кадр на наличие лиц.</p>`:d.phase==="analysis"?`<p>Проверка лиц и поиск предметов на сервере NeuroStep.</p>`:`<p>Обработано ${d.finished} из ${d.targetCount}</p><progress value="${d.finished}" max="${d.targetCount}"></progress>`}
             ${btn("ref_back","Остановить")}</section>`
         if(d.phase==="review"){
             const prepared=d.mode==="prepared"
@@ -338,7 +343,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 <div class="line"><small>Исходный снимок</small>${btn("ref_upload","Заменить","link")}</div>`
                 :btn("ref_upload",`${ic("photo")}<b>Выбрать фотографию</b><small>JPEG до 24 МБ · PNG до 12 МБ</small>`,"drop")}
                 ${camera}
-                <div class="localNote">${ic("shield")}<span>${connected?"Отправка в OpenAI возможна только с отдельного согласия.":"Фото обрабатывается на этом компьютере. Передача в облако отключена."}</span></div>
+                <div class="localNote">${ic("shield")}<span>${connected?"Отправка в OpenAI возможна только с отдельного согласия.":"Фото обрабатывается на сервере NeuroStep. Передача в облако отключена."}</span></div>
                 </div>`:""}</div></section>`
     }
     function openPicker(input){
@@ -475,7 +480,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const numbers=Object.entries(d.records).filter(([id])=>cardById(id))
         const total=d.days.reduce((n,t)=>n+t.total,0)
         const max=Math.max(1,...d.days.map(t=>t.total))
-        return `<section class="page"><h1>Прогресс</h1><p>Последние 7 дней на этом устройстве. Каждое завершение учитывается отдельно.</p>
+        return `<section class="page"><h1>Прогресс</h1><p>Последние 7 дней в этом аккаунте. Каждое завершение учитывается отдельно.</p>
             <div class="split"><div class="paper"><h2>Завершено квестов · ${total}</h2><div class="chart">
             ${d.days.map(t=>`<div><b>${t.total}</b><i style="height:${Math.max(3,120*t.total/max)}px"></i>${t.label}<small>${t.day}</small></div>`).join("")}</div></div>
             <aside class="paper info"><i>${ic("heart")}</i><h2>В своём темпе</h2>
@@ -495,7 +500,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${errors}<div class="buttons">${btn("create",d.error?"Повторить":"Составить шаги","primary")}${btn("manual","Ввести вручную")}</div></section>`
     }
     function loading(){
-        if(d.checking)return `${top}<section class="narrow paper center" role="status"><h1>Проверяем видео</h1><p>Просматриваем кадры на этом компьютере. Звук не сохраняется.</p></section>`
+        if(d.checking)return `${top}<section class="narrow paper center" role="status"><h1>Проверяем видео</h1><p>Просматриваем кадры на сервере NeuroStep. Звук не сохраняется.</p></section>`
         const n = d.total - d.pending
         return `${top}<section class="narrow paper center" aria-live="polite">
             <h1>${d.planning?"Составляем план":"Готовим картинки"}</h1>
@@ -595,7 +600,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <h1 role="status">Квест завершён!</h1>
             ${prefs.reward==="plain"?"":`<div class="dots" aria-hidden="true">${segments(d.total)}</div>`}
             <p>Все шаги выполнены.</p>
-            <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${d.offline?"":btn("home",ic("home")+(tab==="day"?"Мой день":"На главную"))}</div></section>`
+            <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${d.offline?"":btn("home",ic("home")+"Родителю")}</div></section>`
     }
     let sent=false
     const send = (action, info={})=>{

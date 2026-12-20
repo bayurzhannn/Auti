@@ -1,4 +1,4 @@
-"""NeuroStep — Streamlit session controller. Workers never touch session state."""
+"""NeuroStep — family session controller. Workers never touch session state."""
 import base64
 import io
 import time
@@ -7,7 +7,8 @@ from pathlib import Path
 from datetime import date
 from uuid import uuid4
 
-import streamlit as st
+from functools import lru_cache
+from workspace import Session, WorkerPool
 from PIL import Image, ImageOps
 
 import clips
@@ -23,31 +24,20 @@ import generator
 import image_gen as art
 import library
 import tts
-from common import BASE_DIR, atomic_write, failure
+from common import atomic_write, failure
 from schedule import schedule_pdf
 from matcher import BASE, PLACEHOLDER, load_index, normalized, saved_picture
 from validation import validate_step, validate_task
 
-STATIC = BASE_DIR / "static"
-st.set_page_config(page_title="NeuroStep", layout="wide", page_icon=str(STATIC / "mark.svg"))
+ss = Session()
 
 
-def asset(name):
-    return (STATIC / name).read_text(encoding="utf8")
-
-
-st.html(STATIC / "shell.css")
-view = st.components.v2.component("neurostep", html='<main lang="ru"></main>',
-                                  js=asset("view.js"), css=asset("style.css") + "\n" + asset("parents.css"))
-ss = st.session_state
-
-
-@st.cache_resource
+@lru_cache(maxsize=1)
 def pool():
-    return ThreadPoolExecutor(max_workers=12, thread_name_prefix="quest")
+    return WorkerPool(ThreadPoolExecutor(max_workers=8, thread_name_prefix="quest"))
 
 
-@st.cache_data(max_entries=120, show_spinner=False)
+@lru_cache(maxsize=120)
 def encode(path, stamp, small):
     with Image.open(path) as im:
         side = 380 if small is True else (640 if small == "review" else 1024)
@@ -339,7 +329,7 @@ def upload(index, payload):
     with Image.open(io.BytesIO(raw)) as src:
         image = ImageOps.pad(src, (1024, 1024), color="white")
         checked = reference.jpeg(art.checked(image))
-    path = art.CACHE_DIR / (uuid4().hex + ".jpg")
+    path = art.cache_dir() / (uuid4().hex + ".jpg")
     privacy.inspect_image(image)
     atomic_write(path, checked)
     digest = privacy.inspect_file(path)
@@ -498,9 +488,6 @@ def reference_action(event):
 
 
 def prepared_titles():
-    # A draft is visible only on a loopback installation, outside the static tree.
-    if st.get_option("server.address") not in ("127.0.0.1", "localhost", "::1"):
-        return []
     return list(series.prepared())
 
 
@@ -590,7 +577,7 @@ def dispatch(event):
         if action == "clip":
             ss.clip_index = int(event["index"])
             validate_step(ss.steps[ss.clip_index]["text"])
-            ss.jobs = {"clip": pool().submit(clips.prepare, event["media"], art.CACHE_DIR)}
+            ss.jobs = {"clip": pool().submit(clips.prepare, event["media"], art.cache_dir())}
             ss.deadline = time.monotonic() + 60
             ss.screen = "loading"
             return
@@ -676,9 +663,8 @@ def dispatch(event):
             start_voice()
 
 
-def handle():
+def handle(event):
     try:
-        event = ss.neuro.action
         if event and event.get("revision") == ss.revision:
             ss.revision = uuid4().hex
             dispatch(event)
@@ -799,13 +785,15 @@ def model():
     return dict(out, error=ss.error)
 
 
-if "revision" not in ss or "prefs" not in ss or "draft" not in ss:
-    home()
-try:
-    state = model()
-except Exception as exc:
-    failure("screen", exc)
-    home()
-    state = dict(screen="recovery", revision=ss.revision,
-                 error="Не удалось открыть квест. Проверьте доступ к библиотеке.")
-view(key="neuro", data=state, on_action_change=handle)
+def render(event=None):
+    if not ss.get("revision"):
+        home()
+    if event:
+        handle(event)
+    try:
+        return model()
+    except Exception as exc:
+        failure("screen", exc)
+        home()
+        return dict(screen="recovery", revision=ss.revision,
+                    error="Не удалось открыть квест. Проверьте доступ к библиотеке.")

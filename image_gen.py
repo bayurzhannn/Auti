@@ -14,11 +14,17 @@ from PIL import Image, ImageStat
 import generator
 import privacy
 import visuals
+import workspace
 from common import BASE_DIR, atomic_write, failure, log
 from matcher import PLACEHOLDER, match_illustration
 from validation import scene, validate_step
 
 CACHE_DIR = BASE_DIR / "illustrations" / "generated"
+
+
+def cache_dir():
+    return workspace.directory("generated", CACHE_DIR)
+
 STYLE = (
     "Single photorealistic first-person view looking down at one everyday action. "
     "Strictly faceless, frame only the object and hands, or feet for footwear. "
@@ -43,7 +49,7 @@ def new_seed():
 
 def _cache_path(prompt, seed):
     key = f"{prompt}|{seed}|{os.getenv('HF_IMAGE_MODEL', '')}|{os.getenv('POLLINATIONS_MODEL', '')}"
-    return CACHE_DIR / (hashlib.sha256(key.encode()).hexdigest() + ".jpg")
+    return cache_dir() / (hashlib.sha256(key.encode()).hexdigest() + ".jpg")
 
 
 def _generate_hf(prompt, seed, timeout):
