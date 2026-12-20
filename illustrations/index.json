@@ -506,5 +506,158 @@
     ],
     "image_prompt": "First-person close-up. Hands pulling a wooden chair toward a light oak table set with a turquoise bowl of oatmeal.",
     "file": "cards/table_seat.jpg"
+  },
+  "car0": {
+    "text": "Посмотри на заднее сиденье",
+    "image_prompt": "A clean back seat in a parked car with a belt ready.",
+    "tags": [
+      "сиденье",
+      "авто"
+    ],
+    "file": "cards/car0.jpg"
+  },
+  "car1": {
+    "text": "Сядь на своё место",
+    "image_prompt": "Seated passenger knees in denim and feet on the floor.",
+    "tags": [
+      "место",
+      "сесть"
+    ],
+    "file": "cards/car1.jpg"
+  },
+  "car2": {
+    "text": "Возьми ремень",
+    "image_prompt": "One hand grasps the black car belt by its silver tongue.",
+    "tags": [
+      "ремень",
+      "взять"
+    ],
+    "file": "cards/car2.jpg"
+  },
+  "car3": {
+    "text": "Поднеси ремень к замку",
+    "image_prompt": "The belt tongue is above the buckle by the hip.",
+    "tags": [
+      "ремень",
+      "замок"
+    ],
+    "file": "cards/car3.jpg"
+  },
+  "car4": {
+    "text": "Попроси помощи у взрослого",
+    "image_prompt": "Adult hands guide the tongue into the buckle.",
+    "tags": [
+      "помощь",
+      "ремень"
+    ],
+    "file": "cards/car4.jpg"
+  },
+  "car5": {
+    "text": "Положи руки на колени",
+    "image_prompt": "Hands rest on denim knees under a correctly fastened belt.",
+    "tags": [
+      "колени",
+      "руки"
+    ],
+    "file": "cards/car5.jpg"
+  },
+  "laundry0": {
+    "text": "Возьми футболку со стула",
+    "image_prompt": "Fingers grip the blue shirt on a white chair.",
+    "tags": [
+      "футболка",
+      "стул"
+    ],
+    "file": "cards/laundry0.jpg"
+  },
+  "laundry1": {
+    "text": "Подними футболку над корзиной",
+    "image_prompt": "A blue shirt is held above the woven basket.",
+    "tags": [
+      "футболка",
+      "поднять"
+    ],
+    "file": "cards/laundry1.jpg"
+  },
+  "laundry2": {
+    "text": "Положи футболку в корзину",
+    "image_prompt": "The blue shirt is resting inside the woven basket.",
+    "tags": [
+      "футболка",
+      "корзина"
+    ],
+    "file": "cards/laundry2.jpg"
+  },
+  "laundry4": {
+    "text": "Отнеси корзину к стиральной машине",
+    "image_prompt": "The basket is carried towards a white washing machine.",
+    "tags": [
+      "корзина",
+      "отнести"
+    ],
+    "file": "cards/laundry4.jpg"
+  },
+  "laundry5": {
+    "text": "Поставь корзину на пол",
+    "image_prompt": "The basket rests on the floor next to the closed washing machine.",
+    "tags": [
+      "корзина",
+      "пол"
+    ],
+    "file": "cards/laundry5.jpg"
+  },
+  "draw0": {
+    "text": "Положи лист на стол",
+    "image_prompt": "Hand places one blank sheet of paper on a wooden desk.",
+    "tags": [
+      "лист",
+      "стол"
+    ],
+    "file": "cards/draw0.jpg"
+  },
+  "draw1": {
+    "text": "Открой пенал",
+    "image_prompt": "Fingers pull the green zipper open on a yellow pencil case.",
+    "tags": [
+      "пенал",
+      "открыть"
+    ],
+    "file": "cards/draw1.jpg"
+  },
+  "draw2": {
+    "text": "Возьми синий карандаш",
+    "image_prompt": "Fingers lift a blue pencil out of a yellow case.",
+    "tags": [
+      "карандаш",
+      "взять"
+    ],
+    "file": "cards/draw2.jpg"
+  },
+  "draw3": {
+    "text": "Нарисуй круг",
+    "image_prompt": "A blue pencil draws one circle on white paper.",
+    "tags": [
+      "карандаш",
+      "круг"
+    ],
+    "file": "cards/draw3.jpg"
+  },
+  "draw4": {
+    "text": "Положи карандаш в пенал",
+    "image_prompt": "The blue pencil goes into the yellow pencil case.",
+    "tags": [
+      "карандаш",
+      "пенал"
+    ],
+    "file": "cards/draw4.jpg"
+  },
+  "draw5": {
+    "text": "Закрой пенал",
+    "image_prompt": "Hand closes the yellow pencil case.",
+    "tags": [
+      "пенал",
+      "закрыть"
+    ],
+    "file": "cards/draw5.jpg"
   }
 }

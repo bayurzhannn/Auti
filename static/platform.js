@@ -21,6 +21,7 @@ function clear(){
     panel.replaceChildren()
     const main = platform.querySelector("main")
     clearTimeout(main.timer)
+    clearTimeout(main.saveTimer)
     clearTimeout(main.speechTimer)
     main.audio?.pause()
     window.speechSynthesis?.cancel()
@@ -36,7 +37,7 @@ async function api(route, data={}){
     const response = await fetch("/api/"+route, {
         method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({...data, session}), credentials:"same-origin", cache:"no-store",
-        signal:AbortSignal.timeout(90000)
+        keepalive:route==="autosave",signal:AbortSignal.timeout(90000)
     })
     const body = await response.json()
     if(!response.ok) throw Object.assign(new Error(body.error), {status:response.status, body})
@@ -240,6 +241,7 @@ function account(action){
             if(action==="unlock"){
                 panel.close()
                 panel.replaceChildren()
+                if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
                 channel?.postMessage("changed")
                 return show(body)
             }
@@ -324,6 +326,18 @@ async function boot(){
     }
 }
 if(channel)channel.onmessage=()=>boot()
-window.addEventListener("pagehide",clear)
+platform.saveDraft=payload=>api("autosave",payload)
+document.addEventListener("visibilitychange",()=>{
+    if(document.hidden)platform.querySelector("main")?.flushDraft?.()
+})
+window.addEventListener("pagehide",()=>{platform.querySelector("main")?.flushDraft?.();clear()})
+setInterval(async()=>{
+    if(!session||active?.screen!=="home"||!active?.prefs.notify||panel.open)return
+    const current=lifetime
+    try{
+        const status=await api("alerts")
+        if(current===lifetime && status.help)modal("Нужна помощь","<p>Ребёнок нажал «Нужна помощь». Подойдите к нему.</p>")
+    }catch(error){if(error.status===401)boot()}
+},10000)
 window.addEventListener("pageshow",event=>{if(event.persisted)boot()})
 boot()

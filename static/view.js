@@ -186,6 +186,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
               <label>Громкость<select id="volume">${choices({25:"25 %",50:"50 %",75:"75 %",100:"100 %"},String(prefs.volume??75))}</select></label>
               <label>Скорость<select id="speed">${choices({70:"0,7×",90:"0,9×",100:"1×",110:"1,1×"},String(prefs.speed??90))}</select></label>
             </div>${soundTest(prefs.voice)}
+            ${toggle("notify","Сообщать о просьбе о помощи в открытом кабинете на другом устройстве",prefs.notify)}
             ${toggle("calm","Без анимации интерфейса",prefs.calm)}${toggle("large","Крупный текст в плеере",prefs.large)}
             ${toggle("after","Показать следующий шаг текстом",prefs.next)}
             <h3>Для новых квестов о чистке зубов</h3>${brush(prefs.color,prefs.model)}
@@ -218,6 +219,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <section class="hero"><div><div class="kicker">Фотостудия</div><h2>Квест по фото дома</h2>
             <p>Сфотографируйте знакомое место и проверьте, как выглядит каждый шаг.</p>
              <div class="heroButtons">${btn("ref_start",ic("camera")+"Начать по фото","primary")}${btn("ref_example","Посмотреть пример"+ic("go"),"link")}</div></div></section>
+            ${d.hasDraft?btn("recover_draft",ic("books")+"Открыть последний черновик","resumeRow"):""}
             ${d.prepared?.length?`<section class="preparedSeries"><h2>На проверку</h2>
                 ${d.prepared.map(title=>btn("ref_prepared",esc(title)+ic("go"),"quiet",`data-preset="${esc(title)}"`)).join("")}</section>`:""}
             ${resume?btn("open",`<img alt="" src="${resume.image}"><span><small>Продолжить с шага ${d.resume[resume.id]+1} из ${resume.count}</small>${esc(resume.title)}</span>${ic("go")}`,"resumeRow",`data-choice="${esc(resume.id)}"`):""}
@@ -552,13 +554,14 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         return `${top}<section class="editor"><div class="line editHead"><h1>${esc(d.title)}</h1>${d.canPersonalize?btn("ref_start",ic("camera")+"По фото дома","referenceLink"):""}</div>
             <p>Нажмите на кадр, чтобы увеличить. Для каждого шага подойдёт фото или видео до 6 секунд и 12 МБ.</p>
             ${d.notice?`<p class="notice" role="status">${esc(d.notice)}</p>`:""}${errors}
-            <div class="mediaStatus" role="status"></div><div class="split"><div id="listArea"><div id="list">${list()}</div>
+            <small class="draftStatus" role="status"></small><div class="mediaStatus" role="status"></div><div class="split"><div id="listArea"><div id="list">${list()}</div>
             <div class="buttons space">${btn("add",ic("plus")+"Добавить шаг","",rows.length>=8?"disabled":"")}
+            ${d.saved?btn("duplicate",ic("plus")+"Сделать копию","quiet"):""}
             ${d.saved?btn("delete",ic("bin")+"Удалить квест","danger"):""}</div>
             ${d.saved?`<p class="note">Завершено раз — ${Number(stats.complete||0)}${most?` · Чаще возвращаются с шага ${Number(most.slice(5))}`:""}${help?` · Чаще просят помощи на шаге ${Number(help.slice(5))}`:""}</p>`:""}</div>
             <aside class="paper setup">${title}${d.hasSymbols?format(d.symbols):""}${voice(d.voiceMode)}${soundTest(d.voiceMode)}
             ${d.dental?brush(d.color,d.modelTeeth)+`<small>Цвет изменится во всей готовой серии. Ваши фото и видео сохранятся.</small>`:""}
-            <div class="safe">${ic("shield")}<span>Кадры без лиц</span></div>
+            <div class="safe">${ic("shield")}<span>Проверьте кадры на лица и отражения</span></div>
             ${d.review?toggle("review","Все кадры и видео проверены. Лиц нет, ребёнку подходит.",false):
                 `<small>Снимайте знакомые предметы и руки. Видео будет без звука.</small>`}
             <div class="actions"></div>
@@ -590,6 +593,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(d.paused)return `<section class="pause center"><i>${ic(d.paused==="help"?"help":"pause")}</i>
             <h1>${d.paused==="help"?"Позови взрослого":"Пауза"}</h1>
             <p>${d.paused==="help"?"Покажи этот экран взрослому рядом.":"Можно отдохнуть."}</p>
+            ${d.paused==="help"?`<img class="helpFrame" src="${d.image}" alt="${esc(d.text)}"><h2>${esc(d.text)}</h2>
+            ${d.voiceMode==="off"?"":btn("voice",ic("sound")+"Слушать","listen")}<div class="voiceStatus" role="status"></div>`:""}
             ${btn("continue",ic("play")+"Продолжить","primary")}${d.offline?"":btn("edit","Родителю","quiet")}</section>`
         const dots=segments(d.index)
         return `<section class="player center"><header>${d.offline?"<span></span>":btn("edit",ic("back")+"Родителю","quiet")}
@@ -610,11 +615,13 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <h1 role="status">Квест завершён!</h1>
             ${prefs.reward==="plain"?"":`<div class="dots" aria-hidden="true">${segments(d.total)}</div>`}
             <p>Все шаги выполнены.</p>
-            <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${d.offline?"":btn("home",ic("home")+"Родителю")}</div></section>`
+            <div class="buttons">${btn("again",ic("repeat")+"Ещё раз","primary")}${d.offline?"":btn("home",ic("home")+"На главную")}</div></section>`
     }
     let sent=false
     const send = (action, info={})=>{
         if(sent)return
+        if(action==="home")root.flushDraft?.()
+        clearTimeout(root.saveTimer)
         sent=true
         if(action!=="tick" && action!=="voice")root.inert=true
         setTriggerValue("action",{revision:d.revision, action, ...info})
@@ -678,18 +685,37 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         root.last=pageId
     }
     if(d.screen==="player"&&!d.paused)updateVoice()
+    if(d.paused==="help" && d.enabled && (d.waiting || d.sound!==undefined))updateVoice()
     clearTimeout(root.timer)
     if(d.waiting || d.screen==="loading" || ["render","analysis","unpack","generate"].includes(d.phase))root.timer=setTimeout(()=>send("tick"),d.phase==="render"?200:d.phase==="generate"?1000:400)
 
+    root.flushDraft=null
+    const autosave=()=>{
+        if(d.screen!=="preview"||sent)return
+        const payload={title:q("#title").value,revision:d.revision,rows:rows.map(({id,text})=>({id,text}))}
+        const status=q(".draftStatus")
+        status.textContent="Сохраняем черновик…"
+        clearTimeout(root.saveTimer)
+        root.flushDraft=()=>{
+            clearTimeout(root.saveTimer)
+            root.flushDraft=null
+            parentElement.saveDraft?.(payload).then(()=>{
+                status.textContent="Черновик сохранён"
+            }).catch(()=>{status.textContent="Не удалось сохранить черновик. Проверьте связь."})
+        }
+        root.saveTimer=setTimeout(root.flushDraft,350)
+    }
     root.oninput = ev=>{
         if(ev.target.type==="search"){
             root.term=ev.target.value
             return updateGrid()
         }
         const card=ev.target.closest("#list article")
+        if(ev.target.id==="title" && d.screen==="preview")autosave()
         if(card){
             const step=rows[+card.dataset.index]
             step.text=ev.target.value
+            autosave()
             step.retry=false
             if(step.personal){
                 const review=q("#review")
@@ -727,13 +753,23 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 rows:rows.map(({id,text})=>({id,text})),color:q("[name=color]:checked").value,model:q("#model")?.checked??d.modelTeeth})
         }
     }
-    root.onkeydown=e=>{
-        if(d.screen==="create" && e.key==="Enter" && e.target.matches("input")){
-            e.preventDefault()
+    let pressed
+    const gateTarget=el=>["player","finale"].includes(d.screen) && d.pin && el.closest("[data-action=edit],[data-action=home]")
+    root.onpointerdown=ev=>{pressed=gateTarget(ev.target)?performance.now():null}
+    root.onkeydown=ev=>{
+        if(gateTarget(ev.target) && !ev.repeat && ["Enter"," "].includes(ev.key))pressed=performance.now()
+        if(d.screen==="create" && ev.key==="Enter" && ev.target.matches("input")){
+            ev.preventDefault()
             q("[data-action=create]").click()
         }
     }
     root.onclick = ev=>{
+        if(gateTarget(ev.target) && (pressed==null || performance.now()-pressed<900)){
+            const button=gateTarget(ev.target)
+            button.setAttribute("aria-label","Удерживайте одну секунду")
+            button.textContent="Удержите 1 с"
+            return
+        }
         if(ev.target.id==="tapPhoto"){
             const box=ev.target.getBoundingClientRect()
             const x=Math.round((ev.clientX-box.left)*1024/box.width)
@@ -744,6 +780,9 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const el=ev.target.closest("[data-action]")
         if(!el)return
         const a=el.dataset.action
+        if(["play","ref_play"].includes(a) && !d.offline && document.fullscreenEnabled && !document.fullscreenElement && !root.dataset.noFullscreen){
+            document.documentElement.requestFullscreen().catch(()=>{})
+        }
         if(a==="soundcheck"){
             const status=q(".soundTest [role=status]")
             status.textContent="Проверка звука…"
@@ -794,7 +833,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(a==="inspect")return inspectStep(Number(el.closest("article").dataset.index))
         if(a==="prevPic"||a==="nextPic")return inspectStep(Number(q(".inspect").dataset.index)+(a==="nextPic"?1:-1))
         if(a==="settings"){
-            const prefs={volume:Number(q("#volume").value),speed:Number(q("#speed").value),voice:q("#voice").value,reward:q("#reward").value,symbols:q("[name=format]:checked").value==="symbols",calm:q("#calm").checked,large:q("#large").checked,
+            const prefs={notify:q("#notify").checked,volume:Number(q("#volume").value),speed:Number(q("#speed").value),voice:q("#voice").value,reward:q("#reward").value,symbols:q("[name=format]:checked").value==="symbols",calm:q("#calm").checked,large:q("#large").checked,
                 next:q("#after").checked,color:q("[name=color]:checked").value,model:q("#model").checked}
             return send(a,{tab,prefs})
         }
@@ -850,6 +889,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 rows.splice(target,0,rows.splice(i,1)[0])
             }
             q("#list").innerHTML=list()
+            autosave()
             actions()
             q(`[data-index="${Math.min(target,rows.length-1)}"] input`)?.focus()
             return

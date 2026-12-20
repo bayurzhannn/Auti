@@ -1,4 +1,12 @@
 *{box-sizing:border-box}
+.helpFrame{width:min(94%,42dvh);margin:10px auto 16px;aspect-ratio:1;border-radius:20px}
+.playerPage .player button,.playerPage .pause button,.finalePage .finale button{min-height:56px}
+.draftStatus{min-height:22px}
+:fullscreen{background:#f8f8f4}
+@media(prefers-reduced-motion:no-preference){
+    .finalePage:not(.calm) .finale .dots{animation:finish .5s ease-out}
+}
+@keyframes finish{from{opacity:.65}to{opacity:1}}
 main{
  --ink:#183d3a;--muted:#526b68;--brand:#086d60;--soft:#e1f2eb;--paper:#fff;
  --border:#dce6e0;--sun:#f6bf56;--shadow:0 5px 15px #243e3110;

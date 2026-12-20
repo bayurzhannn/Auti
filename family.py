@@ -12,7 +12,7 @@ import accounts
 import workspace
 import library
 
-DEFAULTS = {"volume": 75, "speed": 90, "voice": "button", "next": False, "calm": True,
+DEFAULTS = {"notify": False, "volume": 75, "speed": 90, "voice": "button", "next": False, "calm": True,
             "color": "mint", "model": False, "large": False, "symbols": False, "reward": "star"}
 COLORS = {"mint": "turquoise", "blue": "royal blue", "pink": "bubblegum pink"}
 SUPPORT = {"alone", "hint", "together"}

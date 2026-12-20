@@ -24,6 +24,8 @@ import generator
 import image_gen as art
 import library
 import registry
+import editor
+import workspace
 import tts
 from common import atomic_write, failure
 from schedule import schedule_pdf
@@ -235,7 +237,7 @@ def create(event):
         ss.deadline = time.monotonic() + 22
 
 
-def sync(event):
+def sync(event, *, unfinished=False):
     # Only accept identifiers already issued to this session. Paths stay server-side.
     old = {s["id"]: s for s in ss.steps}
     title, inputs = event["title"].strip(), event["rows"]
@@ -267,7 +269,8 @@ def sync(event):
     ss.images = {s["id"]: ss.images[s["id"]] for s in updated if s["id"] in ss.images}
     ss.uploads = {k: entry for k, entry in ss.get("uploads", {}).items() if k in ss.images}
     ss.clips = {k: path for k, path in ss.clips.items() if k in ss.images}
-    validate_task(ss.title)
+    if not unfinished:
+        validate_task(ss.title)
 
 
 def check_steps():
@@ -347,7 +350,7 @@ def poll():
             result = art.local(step, ss.seed, "Не удалось дождаться картинки.")
         step["retry"] = bool(result.warning)
         if result.warning:
-            ss.notice = result.warning
+            ss.notice = result.warning + " Можно перерисовать позже."
         if key in ss.images and ss.images[key] != PLACEHOLDER and (result.warning or result.source == "local"):
             step["retry"] = True
             ss.notice = "Новой картинки нет. Сохранили прежнюю. Проверьте ключи или выберите свой файл."
@@ -560,7 +563,9 @@ def dispatch(event):
     if ss.screen == "home":
         ss.tab = event.get("tab", "home")
         uid = event.get("choice")
-        if action == "undelete":
+        if action == "recover_draft":
+            restore_draft()
+        elif action == "undelete":
             registry.restore(event["choice"])
             ss.notice = "Квест восстановлен."
         elif action == "ref_prepared":
@@ -614,6 +619,7 @@ def dispatch(event):
         ss.notice = ""
         if action == "delete" and ss.directory:
             library.delete_task(ss.directory)
+            editor.clear()
             progress("remove")
             home()
             return
@@ -681,8 +687,15 @@ def dispatch(event):
             confirm_frames(event.get("review") is True)
             ss.download = base64.b64encode(schedule_pdf(ss.title, [s["text"] for s in ss.steps],
                                                           [displayed(s) for s in ss.steps])).decode()
-        elif action in ("save", "play"):
+        elif action in ("save", "play", "duplicate"):
+            if action == "duplicate":
+                check_steps()
+                confirm_frames(event.get("review") is True)
+                ss.directory, ss.uid = None, ""
+                ss.title = ss.title[:71]+" (копия)"
             save(action == "play", event)
+            if ss.screen != "loading":
+                editor.clear()
     elif ss.screen == "player":
         if action == "edit":
             ss.resuming = ss.index
@@ -692,11 +705,13 @@ def dispatch(event):
             ss.paused = action
             ss.audio = None
             if action == "help":
+                if ss.prefs.get("notify"):
+                    editor.alert(workspace.family_id.get(), True)
                 progress("help")
                 record(f"help_{ss.index + 1}")
         elif action == "continue":
             ss.paused = ""
-        elif ss.paused:
+        elif ss.paused and not (action == "voice" and ss.paused == "help"):
             return
         elif action == "voice" and ss.voice != "off":
             start_voice()
@@ -793,7 +808,7 @@ def model():
         data = family.read()
         ss.prefs = out["prefs"] = data["settings"]
         out["pdf"] = ss.pop("download", None)
-        out.update(trash=registry.trash_list(), cards=cards(), prepared=prepared_titles(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
+        out.update(hasDraft=bool(editor.read()), trash=registry.trash_list(), cards=cards(), prepared=prepared_titles(), plan=data["plan"], stars=data["stars"], resume=data["resume"],
                    today=date.today().isoformat(), **family.summary(data))
     elif ss.screen == "reference":
         out.update(ss.draft.describe(ss.steps))
@@ -848,12 +863,33 @@ def model():
     return dict(out, error=ss.error)
 
 
+def restore_draft():
+    draft = editor.read()
+    if not draft:
+        raise ValueError("Нет сохранённого черновика.")
+    changes = draft.pop("changes", None)
+    home()
+    ss.update(draft)
+    ss.screen = "preview"
+    ss.original = None
+    ss.auto = ss.voice == "auto"
+    if changes:
+        sync(changes, unfinished=True)
+    ss.notice = "Восстановили черновик. Проверьте изменения перед сохранением."
+
+
 def render(event=None):
     if not ss.get("revision"):
         home()
     if event:
         handle(event)
     try:
+        if ss.screen == "preview":
+            if not event and editor.read(ss.revision):
+                restore_draft()
+            elif event and not ss.error and event.get("action") in (
+                    "manual", "tick", "upload", "restore", "undo_frame", "format", "brush", "still", "prepare"):
+                editor.save({k:ss.get(k) for k in (*editor.FIELDS, "revision")})
         return model()
     except Exception as exc:
         failure("screen", exc)

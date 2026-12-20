@@ -73,5 +73,95 @@
     "lie",
     "cover",
     "eyes"
+  ],
+  "Поездка со взрослым": [
+    "car0",
+    "car1",
+    "car2",
+    "car3",
+    "car4",
+    "car5"
+  ],
+  "Отнести футболку в стирку": [
+    "laundry0",
+    "laundry1",
+    "laundry2",
+    "laundry4",
+    "laundry5"
+  ],
+  "Нарисовать круг": [
+    "draw0",
+    "draw1",
+    "draw2",
+    "draw3",
+    "draw4",
+    "draw5"
+  ],
+  "Подготовиться к завтраку": [
+    "tap",
+    "wet",
+    "soap",
+    "wash",
+    "off",
+    "dry",
+    "table_seat",
+    "spoon"
+  ],
+  "Убрать посуду после завтрака": [
+    "drink",
+    "clear",
+    "tap",
+    "wet",
+    "soap",
+    "wash",
+    "off",
+    "dry"
+  ],
+  "Собраться в школу": [
+    "bag",
+    "book",
+    "notes",
+    "case",
+    "zip",
+    "coat",
+    "coat_zip",
+    "boots"
+  ],
+  "Подготовить воду к обеду": [
+    "glass",
+    "water",
+    "lid",
+    "pour",
+    "close",
+    "table_seat",
+    "drink"
+  ],
+  "Приготовиться ко сну": [
+    "brush",
+    "paste",
+    "teeth",
+    "rinse",
+    "holder",
+    "pajamas",
+    "light",
+    "lie"
+  ],
+  "Навести порядок перед школой": [
+    "sheet",
+    "pillow",
+    "align",
+    "pull",
+    "smooth",
+    "bag",
+    "book",
+    "zip"
+  ],
+  "Закончить рисование и убрать пенал": [
+    "draw3",
+    "draw4",
+    "draw5",
+    "bag",
+    "case",
+    "zip"
   ]
 }

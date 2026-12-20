@@ -18,6 +18,7 @@ import accounts
 import app as controller
 import pilot
 import registry
+import editor
 import maintenance
 import asyncio
 import guard
@@ -161,6 +162,14 @@ def operate(op, key, data, address):
     elif op != "view":
         if child:
             raise accounts.Problem("Вернуться в кабинет может взрослый.", 403)
+        if op == "autosave":
+            if state.get("screen") != "preview" or state.get("revision") != data.get("revision"):
+                raise accounts.Problem("Черновик изменился.", 409)
+            with workspace.bind(user["family"], state):
+                editor.save(state, data)
+            return JSONResponse({"ok":True})
+        if op == "alerts":
+            return JSONResponse({"help":editor.alert(user["family"])})
         if op in ("erase", "ticket"):
             accounts.verify_adult(user, text(data, "password"))
             if op == "ticket":

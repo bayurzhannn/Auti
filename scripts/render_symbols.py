@@ -1,5 +1,6 @@
 """Optional asset build. Render hand-authored UI symbols with Chrome, without network access."""
 from pathlib import Path
+import sys
 from base64 import b64decode
 from playwright.sync_api import sync_playwright
 
@@ -11,6 +12,8 @@ with sync_playwright() as pw:
     page = browser.new_page()
     page.add_script_tag(content=Path(__file__).with_name("symbols.js").read_text("utf8"))
     for name, svg in page.evaluate("routineSymbols()").items():
+        if sys.argv[1:] and not name.startswith(tuple(sys.argv[1:])):
+            continue
         data = page.evaluate("""async svg=>{
             const image=new Image()
             image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)

@@ -87,4 +87,6 @@ def adapt(key, material):
             alpha = cv2.GaussianBlur(mask.astype(np.float32), (0, 0), 1.75)[:, :, None]
             base += alpha*(shade-base)
     photo = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
+    if key.startswith(("car", "laundry", "draw")):
+        return photo
     return room_photo.compose(material.room, photo, key, accent=material.accent)

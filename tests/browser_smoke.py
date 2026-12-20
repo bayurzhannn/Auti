@@ -153,8 +153,18 @@ def check(url, directory):
             expect(page.locator("#title")).to_have_value(title)
             click("home")
             page.locator(".hero").wait_for()
+        click("open")
+        page.locator("#title").fill("Тест черновика")
+        expect(page.locator(".draftStatus")).to_contain_text("Черновик сохранён")
+        page.reload()
+        expect(page.locator("#title")).to_have_value("Тест черновика")
+        click("duplicate")
+        expect(page.locator("#title")).to_have_value("Тест черновика (копия)")
+        click("delete")
+        click("confirm")
+        page.locator(".recycle").wait_for()
         page.locator(".search input").fill("зубная щетка")
-        expect(page.locator(".quest")).to_have_count(1)
+        expect(page.locator(".quest").first).to_be_visible()
         page.locator(".search input").fill("")
         # A family can inspect and personalize the entire offline template.
         page.locator("[data-filter=ready]").click()
@@ -272,6 +282,9 @@ def check(url, directory):
     assert not errors, errors
     assert len(list((directory / "calls").iterdir())) == sum(map(len, quests.values())) + 1
     paths = list((directory / "instance/families").glob("*/library/*/steps.json"))
+    deleted = [path for path in paths if path.parent.name.startswith(".deleted-")]
+    assert len(deleted) == 1 and json.loads(deleted[0].read_text("utf8"))["task"] == "Тест черновика (копия)"
+    paths = [p for p in paths if p not in deleted]
     assert len(paths) == len(quests) + 2
     from_photo = 0
     personalized = 0
