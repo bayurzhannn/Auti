@@ -1,4 +1,4 @@
-starlette>=1,<2
+starlette>=1.10.0,<2
 uvicorn>=0.40,<1
 huggingface_hub>=1.0,<3
 edge-tts>=7.2,<8
