@@ -39,7 +39,7 @@ async function api(route, data={}){
         signal:AbortSignal.timeout(90000)
     })
     const body = await response.json()
-    if(!response.ok) throw Object.assign(new Error(body.error), {status:response.status})
+    if(!response.ok) throw Object.assign(new Error(body.error), {status:response.status, body})
     return body
 }
 
@@ -78,7 +78,7 @@ function welcome(register=false, note=""){
           ${password("password","Пароль",register)}
           ${register && invite?'<label>Код приглашения<input name="code" required autocomplete="off" maxlength="64"></label>':""}
           ${register?`<label class="consentLine"><input name="adult" type="checkbox" required>
-            <span>Я взрослый и согласен на хранение материалов семьи и прогресса на сервере NeuroStep.</span></label>`:""}
+            <span>Я взрослый. Принимаю условия использования и согласен на обработку данных семьи по политике приватности.</span></label>`:""}
           ${failure}
           <button class="primary fill" type="submit">${register?"Создать аккаунт":"Войти"} ${arrow}</button>
           <div class="switcher">${register?"Уже есть аккаунт?":"Впервые здесь?"}
@@ -87,6 +87,7 @@ function welcome(register=false, note=""){
           <details><summary>${register?"Что сохраняется в кабинете?":"Забыли пароль?"}</summary>
              <p>${register?"Логин, настройки, квесты, фото и история занятий. На этом сервере доступ к файлам также есть у администратора. Проверяйте снимки перед показом ребёнку.":"Попросите организатора пилота сбросить пароль для вашего логина. Передавать старый пароль не нужно."}</p>
           </details>
+          <footer><a href="/privacy#privacy" target="_blank" rel="noopener">Приватность</a> · <a href="/terms#terms" target="_blank" rel="noopener">Условия</a></footer>
         </form>
       </section>`
     const form = main.querySelector("form")
@@ -108,12 +109,25 @@ async function submit(form, route, done){
     const version = lifetime
     const data = Object.fromEntries(new FormData(form))
     if(data.adult) data.adult = true
+    if(route==="privacy"){
+        data.local=!!data.local
+        data.blur=!!data.blur
+    }
     try {
         const body = await api(route,data)
         if(version === lifetime) await done(body)
     } catch(error){
         if(version !== lifetime)return
         if(error.status === 401 || error.status === 409) return boot()
+        if(error.body?.challenge){
+            form.querySelector(".challenge")?.remove()
+            const block=document.createElement("label")
+            block.className="challenge"
+            block.innerHTML='<img alt="Проверка входа"><input name="challenge" type="hidden">Цифры на картинке<input name="answer" required inputmode="numeric">'
+            block.querySelector("img").src="data:image/png;base64,"+error.body.image
+            block.querySelector("[name=challenge]").value=error.body.challenge
+            submitter.before(block)
+        }
         showIssue(form, message(error))
     } finally {
         submitter.disabled = false
@@ -132,6 +146,7 @@ function profile(){
     modal("Мой аккаунт", `<p id="identity"></p>
       ${active.organizer?'<button type="button" class="fill primary" data-account="report">Кабинет организатора</button>':""}
       <button type="button" class="fill" data-account="feedback">Оставить отзыв о пилоте</button>
+      <button type="button" class="fill" data-account="privacy">PIN и защита фото</button>
       <button type="button" class="fill" data-account="password">Сменить пароль</button>
       <button type="button" class="fill quiet" data-account="logout">Выйти из аккаунта</button>`)
     panel.querySelector("#identity").textContent = active.login
@@ -189,7 +204,12 @@ function account(action){
     if(action==="report")return report()
     const [title,html,button] = {
         logout:["Выйти из аккаунта?", "<p>Сохранённые квесты останутся в кабинете.</p>", "Выйти"],
-        unlock:["Родителю", '<p>Чтобы вернуться в кабинет, введите пароль взрослого.</p>'+password("password","Пароль"), "Вернуться"],
+        privacy:["PIN и защита фото",password("password","Пароль взрослого")+`
+          <label>Новый PIN для выхода из занятия<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" placeholder="6 цифр. Можно оставить пустым" autocomplete="off"></label>
+          <label class="toggle"><input type="checkbox" name="local" ${active.local?"checked":""}>Обрабатывать фото только на сервере NeuroStep</label>
+          <label class="toggle"><input type="checkbox" name="blur" ${active.blur?"checked":""}>Скрывать обнаруженные лица размытием на снимках</label>
+          <p>Если лицо останется видимым, снимок будет отклонён.</p>`, "Сохранить"],
+        unlock:["Родителю",active.pin?'<label>Введите PIN взрослого<input name="password" type="password" required inputmode="numeric" maxlength="6" autocomplete="off"></label>': '<p>Чтобы вернуться в кабинет, введите пароль взрослого.</p>'+password("password","Пароль"), "Вернуться"],
         password:["Сменить пароль", "<p>После смены пароля понадобится заново войти на всех устройствах.</p>"+
                   password("password","Текущий пароль")+password("replacement","Новый пароль",true), "Сохранить пароль"],
         feedback:["Отзыв о пилоте", `<p>Отзыв получит организатор пилота. Не указывайте имена детей и другие личные данные.</p>
@@ -204,6 +224,7 @@ function account(action){
         event.preventDefault()
         submit(form,action,body=>{
             if(action==="feedback")return modal("Спасибо за отзыв",'<p>Сообщение сохранено для организатора пилота.</p>')
+            if(action==="privacy")return boot()
             if(action==="unlock"){
                 panel.close()
                 panel.replaceChildren()

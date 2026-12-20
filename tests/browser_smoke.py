@@ -98,6 +98,12 @@ def check(url, directory):
         page.reload()
         page.locator(".hero").wait_for()
         page.click("[data-account=profile]")
+        page.click("[data-account=privacy]")
+        page.fill("#panel [name=password]", secret)
+        page.uncheck("#panel [name=local]")
+        page.click("#panel [type=submit]")
+        page.locator("#panel").wait_for(state="hidden")
+        page.click("[data-account=profile]")
         page.click("[data-account=report]")
         expect(page.locator("#responses")).to_contain_text("Открылось на телефоне")
         page.click("#panel [data-close]")
@@ -284,6 +290,8 @@ def check(url, directory):
 def main(directory):
     for script in ROOT.glob("*.py"):
         shutil.copy(script, directory)
+    shutil.copy(ROOT / "legal.html", directory)
+    shutil.copytree(ROOT / "migrations", directory / "migrations")
     shutil.copytree(ROOT / "static", directory / "static")
     shutil.copytree(ROOT / "illustrations", directory / "illustrations",
                     ignore=shutil.ignore_patterns("generated", "audio_cache"))
@@ -293,9 +301,9 @@ def main(directory):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    env = dict(os.environ, NEUROSTEP_DATA="instance", NEUROSTEP_ORIGIN="", LIBRARY_DIR="library", LOG_DIR="logs", LLM_BACKEND="groq",
+    env = dict(os.environ, CLAMD_HOST="", HIBP_ENABLED="false", NEUROSTEP_DATA="instance", NEUROSTEP_ORIGIN="", LIBRARY_DIR="library", LOG_DIR="logs", LLM_BACKEND="groq",
                GROQ_API_KEY="mock", HF_TOKEN="mock", POLLINATIONS_API_KEY="", TTS_ENABLED="false",
-               REFERENCE_CLOUD_ENABLED="true", OPENAI_API_KEY="fixture-only", PYTHONPATH=str(directory))
+               PHOTO_NO_TRAINING_VERIFIED="true", REFERENCE_CLOUD_ENABLED="true", OPENAI_API_KEY="fixture-only", PYTHONPATH=str(directory))
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "fixture:app",
                                "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
                               cwd=directory, env=env)

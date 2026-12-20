@@ -2,6 +2,10 @@
 @font-face{font-family:Nunito;src:url("Nunito.ttf") format("truetype");font-weight:200 1000;font-display:swap}
 :root{--ink:#193a37;--muted:#506662;--brand:#126454;--border:#ccd9d4;--soft:#edf3ed;--paper:#fff;--shadow:none}
 body{margin:0;background:#f8f8f4;color:var(--ink);font:530 16px/1.5 Manrope,Arial,sans-serif}
+#signin footer{margin-top:16px;text-align:center;font-size:14px}
+#signin footer a{color:var(--brand);padding:8px}
+#panel .toggle input{width:22px;min-height:22px;flex:none;accent-color:var(--brand)}
+#panel .toggle{margin:16px 0}
 .boot{margin:25vh auto;text-align:center;max-width:480px}
 .boot button{margin:20px auto}
 main.welcome{display:grid;grid-template-columns:1.05fr 1fr;min-height:100dvh;max-width:none;padding:0;background:#fffefa}

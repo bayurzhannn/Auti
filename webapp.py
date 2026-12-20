@@ -17,6 +17,9 @@ from starlette.staticfiles import StaticFiles
 import accounts
 import app as controller
 import pilot
+import guard
+from html import escape
+from starlette.responses import HTMLResponse
 import workspace
 from common import BASE_DIR, failure
 
@@ -26,7 +29,7 @@ COOKIE = "__Host-neurostep" if ORIGIN else "neurostep"
 MAX_BODY = 36 * 1024**2
 LOCKS = [Lock() for _ in range(64)]
 screens = OrderedDict()
-guard = Lock()
+screen_guard = Lock()
 
 
 @asynccontextmanager
@@ -50,7 +53,7 @@ def discard(state):
 def screen(key, remove=False):
     # Called under a session stripe. Never discard another in-flight request.
     now = time.monotonic()
-    with guard:
+    with screen_guard:
         for other, (stamp, state) in list(screens.items()):
             if len(screens) < 64 and now-stamp < accounts.IDLE:
                 break
@@ -92,6 +95,9 @@ def operate(op, key, data, address):
                 raise accounts.Problem("Регистрацию подтверждает взрослый.")
             token = accounts.register(login, password, text(data, "code").strip() if ORIGIN else None)
         else:
+            puzzle = guard.challenge("login:" + accounts.digest(login), data)
+            if puzzle:
+                return JSONResponse(puzzle, 429)
             token = accounts.authenticate(login, password)
         if key:
             accounts.revoke(key)
@@ -120,8 +126,9 @@ def operate(op, key, data, address):
 
     state = screen(key)
     child = bool(user["child"])
+    prefs = guard.options(user["family"])
     if op == "unlock":
-        accounts.verify_adult(user, text(data, "password"))
+        accounts.verify_adult(user, text(data, "password"), pin=True)
         if state.get("screen") in ("player", "finale"):
             controller_action = "edit" if state["screen"] == "player" else "home"
             data = {"action": controller_action, "revision": state["revision"]}
@@ -135,9 +142,22 @@ def operate(op, key, data, address):
             raise accounts.Problem("Вернуться в кабинет может взрослый.", 403)
         if data.get("revision") != state.get("revision") or not state.get("revision"):
             raise accounts.Problem("Экран уже изменился. Откройте текущий шаг.", 409)
+        action = text(data, "action")
+        if action in ("create", "manual", "save", "play", "ref_commit", "feedback"):
+            try:
+                for name in ("title", "details", "name"):
+                    guard.no_identity(text(data, name, 300))
+            except ValueError as exc:
+                raise accounts.Problem(str(exc)) from None
+        guard.quota(user["family"], action)
     elif op != "view":
         if child:
             raise accounts.Problem("Вернуться в кабинет может взрослый.", 403)
+        if op == "privacy":
+            accounts.verify_adult(user, text(data, "password"))
+            guard.configure(user["family"], text(data, "pin"), data.get("local") is not False,
+                            data.get("blur") is True)
+            return JSONResponse({"ok": True})
         if op == "password":
             row = accounts.verify_adult(user, text(data, "password"))
             accounts.replace_password(row, text(data, "replacement"))
@@ -173,6 +193,10 @@ def operate(op, key, data, address):
     elif not child:
         result["login"] = user["login"]
         result["organizer"] = bool(user["organizer"])
+        result["local"] = bool(prefs["local_only"])
+        result["blur"] = bool(prefs["blur"])
+    if prefs["pin"]:
+        result["pin"] = True
     return JSONResponse({"signedIn": True, "session": marker, "view": result})
 
 
@@ -200,7 +224,10 @@ async def api(request):
         if not isinstance(data, dict):
             raise accounts.Problem("Проверьте данные.")
         key = accounts.digest(token) if token else ""
-        return await run_in_threadpool(serialized, op, key, data, request.client.host)
+        address = request.client.host
+        if key and op == "action":
+            await run_in_threadpool(accounts.throttle, "ip:" + accounts.digest(address), 900, 60)
+        return await run_in_threadpool(serialized, op, key, data, address)
     except accounts.Problem as exc:
         return JSONResponse({"error": str(exc)}, exc.status)
     except (ClientDisconnect, UnicodeError, json.JSONDecodeError, RecursionError):
@@ -214,12 +241,18 @@ async def index(request):
     return FileResponse(STATIC / "index.html")
 
 
+async def legal(request):
+    contact = escape(os.getenv("PRIVACY_CONTACT") or "Организатор установки через «Мой аккаунт» → «Оставить отзыв о пилоте»")
+    return HTMLResponse((BASE_DIR / "legal.html").read_text("utf8").replace("{{contact}}", contact)
+                        .replace("{{version}}", guard.VERSION))
+
+
 async def health(request):
     return JSONResponse({"ok": True})
 
 
 site = Starlette(lifespan=lifespan, routes=[
-    Route("/", index), Route("/health", health), Route("/api/{op}", api, methods=["POST"]),
+    Route("/privacy", legal), Route("/terms", legal), Route("/", index), Route("/health", health), Route("/api/{op}", api, methods=["POST"]),
     Mount("/app/static", StaticFiles(directory=STATIC)),
 ])
 
@@ -239,6 +272,8 @@ class Boundary:
 
         async def protect(message):
             if message["type"] == "http.response.start":
+                if ORIGIN:
+                    message["headers"].append((b"strict-transport-security", b"max-age=31536000"))
                 message["headers"].extend([
                     (b"cache-control", b"no-store"),
                     (b"x-content-type-options", b"nosniff"),

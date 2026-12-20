@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from threading import BoundedSemaphore
 from uuid import uuid4
 
+import guard
 from common import BASE_DIR
 
 INSTANCE = (BASE_DIR / os.getenv("NEUROSTEP_DATA", "instance")).resolve()
@@ -67,6 +68,14 @@ def init():
         """)
 
 
+        db.execute("CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)")
+        for path in sorted((BASE_DIR / "migrations").glob("*.sql")):
+            if not db.execute("SELECT 1 FROM migrations WHERE name=?", (path.name,)).fetchone():
+                db.executescript("BEGIN IMMEDIATE;\n" + path.read_text("utf8"))
+                db.execute("INSERT INTO migrations VALUES(?)", (path.name,))
+                db.commit()
+
+
 def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -87,11 +96,16 @@ def password_hash(password, salt=None):
 def new_password(password):
     if not 12 <= len(password) <= 128 or not password.strip():
         raise Problem("Придумайте пароль от 12 до 128 символов.")
-    return password_hash(password)
+    guard.check_breach(password)
+    with _hash_slots:
+        return guard.HASHER.hash(password)
 
 
 def matches(row, password):
-    saved = row["password"] if row else "scrypt-v1$" + "0"*32 + "$" + "0"*128
+    saved = row["password"] if row else guard.DUMMY
+    if not saved.startswith("scrypt-v1$"):
+        with _hash_slots:
+            return guard.verify(saved, password) and row is not None
     actual = password_hash(password, saved.split("$")[1])
     return hmac.compare_digest(saved, actual) and row is not None
 
@@ -138,6 +152,7 @@ def register(login, password, code=None):
                        (family, login, hashed, int(time.time())))
         except sqlite3.IntegrityError:
             raise Problem("Не удалось зарегистрировать этот логин. Выберите другой.") from None
+        guard.consent(db, family, "adult-terms-privacy")
         return issue(db, family)
 
 
@@ -157,6 +172,8 @@ def authenticate(login, password):
                           (row["id"], row["password"])).fetchone():
             raise Problem("Пароль изменился. Войдите заново.")
         db.execute("DELETE FROM limits WHERE bucket=?", (bucket,))
+        if row["password"].startswith("scrypt-v1$"):
+            db.execute("UPDATE families SET password=? WHERE id=?", (guard.HASHER.hash(password), row["id"]))
         return issue(db, row["id"])
 
 
@@ -182,12 +199,13 @@ def child_lock(key, value):
         db.execute("UPDATE sessions SET child=? WHERE digest=?", (int(value), key))
 
 
-def verify_adult(user, password):
+def verify_adult(user, password, pin=False):
     bucket = "adult:" + user["family"]
     throttle(bucket, 10)
     row = lookup(user["login"])
-    if not matches(row, password):
-        raise Problem("Проверьте пароль родителя.")
+    code = options["pin"] if pin and (options := guard.options(user["family"])) else None
+    if not (guard.verify(code, password) if code else matches(row, password)):
+        raise Problem("Проверьте PIN или пароль родителя.")
     with database(True) as db:
         db.execute("DELETE FROM limits WHERE bucket=?", (bucket,))
     return row

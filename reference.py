@@ -18,6 +18,8 @@ from PIL import Image, ImageOps
 
 import image_gen as art
 import privacy
+import guard
+import workspace
 import local_scene
 import room_photo
 import visuals
@@ -36,6 +38,9 @@ BAD_PHOTO = "Выберите один снимок JPEG или PNG до 12 МБ
 
 
 def cloud_enabled():
+    uid = workspace.family_id.get()
+    if uid and (guard.options(uid)["local_only"] or os.getenv("PHOTO_NO_TRAINING_VERIFIED") != "true"):
+        return False
     return bool(os.getenv("OPENAI_API_KEY", "").strip()) and os.getenv(
         "REFERENCE_CLOUD_ENABLED", "false").lower() == "true"
 
@@ -55,7 +60,9 @@ def read_photo(encoded):
     try:
         if not isinstance(encoded, str) or len(encoded) > MAX_PHOTO * 4 // 3:
             raise ValueError()
-        with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True)), formats=["JPEG", "PNG"]) as im:
+        decoded = base64.b64decode(encoded, validate=True)
+        guard.scan(decoded)
+        with Image.open(io.BytesIO(decoded), formats=["JPEG", "PNG"]) as im:
             if (im.width * im.height > 25_000_000 or min(im.size) < 240 or max(im.size) > 8192
                     or getattr(im, "n_frames", 1) != 1):
                 raise ValueError()
@@ -67,7 +74,11 @@ def read_photo(encoded):
             image.paste(rgba, mask=rgba.getchannel("A"))
         if np.asarray(image.resize((48, 48))).std(axis=(0, 1)).max() < 7:
             raise ValueError()
-        privacy.inspect_image(image)
+        owner = workspace.family_id.get()
+        if owner and guard.options(owner)["blur"]:
+            privacy.obscure(image)
+        else:
+            privacy.inspect_image(image)
         raw = jpeg(image)
         privacy.inspect_image(Image.open(io.BytesIO(raw)))
         return raw

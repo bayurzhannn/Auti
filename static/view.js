@@ -341,7 +341,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                         <span aria-hidden="true" id="tapMarker" hidden></span></div>
                     ${btn("clearFaucet","Убрать метку","link")}</details>`:""}
                 <div class="line"><small>Исходный снимок</small>${btn("ref_upload","Заменить","link")}</div>`
-                :btn("ref_upload",`${ic("photo")}<b>Выбрать фотографию</b><small>JPEG до 24 МБ · PNG до 12 МБ</small>`,"drop")}
+                :btn("ref_upload",`${ic("photo")}<b>Выбрать фотографию</b><small>JPEG до 12 МБ · PNG до 12 МБ</small>`,"drop")}
                 ${camera}
                 <div class="localNote">${ic("shield")}<span>${connected?"Отправка в OpenAI возможна только с отдельного согласия.":"Фото обрабатывается на сервере NeuroStep. Передача в облако отключена."}</span></div>
                 </div>`:""}</div></section>`
@@ -366,7 +366,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         input.onchange=async()=>{
             const file=input.files[0]
             if(!file||!root.isConnected||root.last!==pageId)return
-            if(file.size>24000000)return err("Выберите снимок до 24 МБ.")
+            if(file.size>12000000)return err("Выберите снимок до 12 МБ.")
             let bitmap
             const trigger=q("[data-action=ref_upload]")
             const label=trigger?.querySelector("b")||trigger
@@ -401,7 +401,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             }catch{
                 root.inert=false
                 if(label)label.textContent=previous
-                err("Выберите JPEG до 24 МБ или PNG до 12 МБ. Короткая сторона от 240 пикселей.")
+                err("Выберите JPEG до 12 МБ или PNG до 12 МБ. Короткая сторона от 240 пикселей.")
             }finally{
                 bitmap?.close()
                 trigger?.removeAttribute("aria-busy")

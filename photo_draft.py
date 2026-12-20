@@ -110,6 +110,14 @@ class Draft:
         self.until = time.monotonic() + (180 if mode == "cloud" else 45)
         self.consent = mode == "cloud" and event.get("consent") is True
         self.detailed = self.consent and event.get("detailed") is True
+        if mode == "cloud":
+            import accounts
+            import workspace
+            import guard
+            owner = workspace.family_id.get()
+            if owner:
+                with accounts.database(True) as db:
+                    guard.consent(db, owner, "photo-openai", "retry" if retry else "sheet")
         if mode == "cloud" and not retry:
             self.phase = "generate"
             self.jobs["generate"] = pool.submit(series.generate, self.scene,

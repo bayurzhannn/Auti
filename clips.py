@@ -9,6 +9,7 @@ from uuid import uuid4
 from PIL import Image, ImageOps, ImageStat, ImageChops
 
 import privacy
+import guard
 from common import atomic_write, failure
 
 LIMIT = 6_000
@@ -21,7 +22,9 @@ UNSAFE = "Слишком резкая смена света. Выберите с
 def _decode(payload):
     if not isinstance(payload, str) or len(payload) > 16_000_000:
         raise ValueError(INVALID)
-    return base64.b64decode(payload, validate=True)
+    raw = base64.b64decode(payload, validate=True)
+    guard.scan(raw)
+    return raw
 
 
 def _from_gif(payload):

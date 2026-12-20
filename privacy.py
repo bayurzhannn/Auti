@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from threading import Lock, local
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageFilter
 
 from common import BASE_DIR, failure
 
@@ -35,7 +35,7 @@ def approved():
     return json.loads((CHECKS / "reviewed.json").read_text("utf8"))
 
 
-def detect(image):
+def face_boxes(image):
     import numpy as np
 
     with _engine_lock:
@@ -48,9 +48,37 @@ def detect(image):
         frame = cv2.cvtColor(np.asarray(view), cv2.COLOR_RGB2BGR)
         detector.setInputSize((side, side))
         for rotation in (0, 1, 3, 2) if side == 512 else (0,):
-            if detector.detect(np.ascontiguousarray(np.rot90(frame, rotation)))[1] is not None:
-                return True
-    return False
+            found = detector.detect(np.ascontiguousarray(np.rot90(frame, rotation)))[1]
+            if found is None:
+                continue
+            scale = side / max(image.size)
+            dx, dy = ((side - n*scale)/2 for n in image.size)
+            for x, y, w, h, *_ in found:
+                x, y = x + w/2, y + h/2
+                for _ in range(rotation):
+                    x, y = side-y, x
+                    w, h = h, w
+                x, y = (x-dx)/scale, (y-dy)/scale
+                w, h = w/scale, h/scale
+                yield (max(0, int(x-w)), max(0, int(y-h)),
+                       min(image.width, int(x+w)), min(image.height, int(y+h)))
+
+
+def detect(image):
+    return next(face_boxes(image), None) is not None
+
+
+def obscure(image):
+    # One opaque, strongly blurred patch per detection. Never keep the original.
+    try:
+        boxes = list(face_boxes(image))
+        for box in boxes:
+            crop = image.crop(box)
+            fill = crop.resize((2, 2)).resize(crop.size).filter(ImageFilter.GaussianBlur(25))
+            image.paste(fill, box)
+        inspect_image(image)
+    except Exception:
+        raise UnsafeFrame("Не удалось надёжно скрыть лицо. Выберите другой снимок.") from None
 
 
 def inspect_image(image):
