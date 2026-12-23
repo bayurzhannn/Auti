@@ -8,6 +8,8 @@ from uuid import uuid4
 
 import accounts
 import tiptop
+from threading import Lock
+import paddle_billing as paddle
 
 PRICE = 1990
 CAPACITY = 8
@@ -31,8 +33,8 @@ def mode():
     selected = os.getenv("SUBSCRIPTION_MODE", "demo" if local else "off")
     if local and selected == "demo":
         return "demo"
-    if stage in ("dev", "staging") and selected == "tiptop_test":
-        return "tiptop_test"
+    if stage in ("dev", "staging") and selected in ("tiptop_test", paddle.SANDBOX):
+        return selected
     return "off"
 
 
@@ -48,6 +50,10 @@ def expiry(db, owner):
 
 
 def limit(db, owner):
+    if mode() in ("demo", paddle.SANDBOX):
+        row = paddle.current(db, owner, paddle.DEMO if mode() == "demo" else paddle.SANDBOX, now())
+        if row and row["expiry"] > now():
+            return CAPACITY
     return CAPACITY if expiry(db, owner) > now() else 1
 
 
@@ -195,7 +201,48 @@ def change(owner, op, key):
             raise accounts.Problem("Статус изменился. Обновите данные подписки.")
 
 
+# A server runs a single worker. Serialize payment changes across tabs and notifications.
+_payment_locks = tuple(Lock() for _ in range(64))
+
+
+def family_lock(owner):
+    return _payment_locks[hash(owner) % len(_payment_locks)]
+
+
+def notify_paddle(raw, signature):
+    if mode() != paddle.SANDBOX:
+        raise accounts.Problem("Недоступно.", 404)
+    row, txn = paddle.event_target(paddle.api.signed_event(raw, signature))
+    if not row:
+        return
+    with family_lock(row["family"]), accounts.database() as db:
+        latest = db.execute("SELECT * FROM paddle_orders WHERE id=?", (row["id"],)).fetchone()
+        if latest:
+            paddle.sync(latest, txn)
+
+
 def operate(owner, op, data):
+    with family_lock(owner):
+        selected = mode()
+        if selected == "demo":
+            with accounts.database() as db:
+                local = current(db, owner) or expiry(db, owner) > now()
+                usd = paddle.current(db, owner, paddle.DEMO, now())
+            wants_usd = data.get("provider") == "paddle"
+            if wants_usd and local and op != "membership":
+                raise accounts.Problem("Сначала завершите демо в тенге.")
+            if usd or (wants_usd and not local):
+                selected = paddle.DEMO
+        if selected in (paddle.SANDBOX, paddle.DEMO):
+            if op == "checkout":
+                paddle.checkout(owner, selected, now(), data)
+            elif op != "membership":
+                paddle.change(owner, selected, op, data.get("order"), now())
+            return paddle.overview(owner, selected, now(), CAPACITY)
+        return operate_tenge(owner, op, data)
+
+
+def operate_tenge(owner, op, data):
     if op != "membership":
         if mode() == "off":
             raise accounts.Problem("Оформление недоступно.", 403)

@@ -154,6 +154,12 @@ def erase(owner):
             raise accounts.Problem(
                 "Сначала отключите продление или отмените тестовый счёт в разделе подписки."
             )
+        if db.execute(
+            """SELECT 1 FROM paddle_orders WHERE family=? AND channel='paddle_sandbox'
+                      AND state IN ('pending','renewing')""",
+            (owner,),
+        ).fetchone():
+            raise accounts.Problem("Сначала отмените тестовый счёт или продление Paddle.")
         db.execute("INSERT OR IGNORE INTO pending_purge VALUES(?)", (owner,))
         db.execute("DELETE FROM families WHERE id=?", (owner,))
     purge()

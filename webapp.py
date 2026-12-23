@@ -39,7 +39,7 @@ from common import BASE_DIR, failure
 
 STATIC = BASE_DIR / "static"
 ORIGIN = os.getenv("NEUROSTEP_ORIGIN", "").rstrip("/")
-COOKIE = "__Host-neurostep" if ORIGIN else "neurostep"
+COOKIE = "__Host-neurostep" if ORIGIN else ("neurostep-sandbox" if subscriptions.mode()=="paddle_sandbox" else "neurostep")
 MAX_BODY = 36 * 1024**2
 LOCKS = [Lock() for _ in range(64)]
 screens: OrderedDict[str, tuple[float, dict]] = OrderedDict()
@@ -176,7 +176,7 @@ def operate(op, key, data, address):
     elif op != "view":
         if child:
             raise accounts.Problem("Вернуться в кабинет может взрослый.", 403)
-        if op in ("membership","checkout","cancel-invoice","demo-payment","demo-refund"):
+        if op in ("membership","checkout","cancel-invoice","demo-payment","demo-refund","payment-status"):
             if op=="checkout":
                 accounts.verify_adult(user, text(data,"password"))
             return JSONResponse(subscriptions.operate(user["family"],op,data))
@@ -356,6 +356,29 @@ async def health(request):
 TIPTOP_PATHS = {"/payments/tiptop/"+kind: kind for kind in ("check","pay","fail","refund","recurrent")}
 
 
+PADDLE_PATH = "/payments/paddle"
+
+
+async def paddle_notify(request):
+    if request.headers.get("content-type","").split(";")[0].strip().lower()!="application/json":
+        return JSONResponse({"ok":False},415)
+    try:
+        raw=bytearray()
+        async for chunk in request.stream():
+            if len(raw)+len(chunk)>262144:
+                return JSONResponse({"ok":False},413)
+            raw.extend(chunk)
+        await run_in_threadpool(subscriptions.notify_paddle,bytes(raw),request.headers.get("paddle-signature",""))
+        return JSONResponse({"ok":True})
+    except accounts.Problem as exc:
+        return JSONResponse({"ok":False},exc.status)
+    except (ClientDisconnect, KeyError, TypeError, ValueError, RecursionError):
+        return JSONResponse({"ok":False},400)
+    except Exception as exc:
+        failure("Paddle notification",exc)
+        return JSONResponse({"ok":False},503)
+
+
 async def tiptop_notify(request):
     if request.headers.get("content-type","").split(";")[0].strip().lower()!="application/x-www-form-urlencoded":
         return JSONResponse({"code":13},415)
@@ -378,6 +401,7 @@ async def tiptop_notify(request):
 
 
 site = Starlette(lifespan=lifespan, routes=[
+    Route(PADDLE_PATH,paddle_notify,methods=["POST"]),
     *(Route(path, tiptop_notify, methods=["POST"]) for path in TIPTOP_PATHS),
     Route("/privacy", legal), Route("/terms", legal), Route("/", index), Route("/health", health), Route("/api/{op}", api, methods=["POST"]),
     Route("/art/{filename}", artwork),
@@ -397,7 +421,7 @@ class Boundary:
         expected = ORIGIN or "http://" + host
         local = host.split(":")[0] in ("localhost", "127.0.0.1")
         if ((ORIGIN and host != urlsplit(ORIGIN).netloc) or (not ORIGIN and not local)
-                or (scope["method"] == "POST" and origin != expected and scope["path"] not in TIPTOP_PATHS)):
+                or (scope["method"] == "POST" and origin != expected and scope["path"] not in TIPTOP_PATHS and scope["path"] != PADDLE_PATH)):
             return await JSONResponse({"error": "Недопустимый адрес запроса."}, 403)(scope, receive, send)
 
         async def protect(message):
