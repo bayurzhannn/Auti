@@ -48,6 +48,23 @@ class Picture:
     trace: dict | None = None
 
 
+OFF = "Новые картинки ИИ не подключены."
+KEYS = ("HF_TOKEN", "POLLINATIONS_API_KEY")
+
+
+def available():
+    """Without the reviewer every new frame is refused, so do not pay for it."""
+    return quality.configured() and any(os.getenv(key) for key in KEYS)
+
+
+def refusal(code):
+    if code == 402:
+        return "На счёте сервиса картинок нет средств."
+    if code == 429:
+        return "Исчерпан лимит картинок."
+    return "Сервис картинок отклонил запрос. Проверьте ключ и доступ к модели."
+
+
 def new_seed():
     return secrets.randbelow(2**31 - 10) + 1
 
@@ -95,22 +112,24 @@ def local(step, seed, warning=""):
     path = match_illustration(step.get("tags", []), step["text"])
     if path == PLACEHOLDER:
         return Picture(path, "placeholder", seed,
-                       warning="Подходящей картинки нет. Измените шаг или загрузите свою.")
+                       warning=(warning or "Для некоторых шагов нет готовых картинок.") + " Добавьте свои фото.")
     path = visuals.local_file(path, step)
-    return Picture(path, "local", seed, step.get("image_prompt", ""), warning)
+    return Picture(path, "local", seed, step.get("image_prompt", ""),
+                   warning and warning + " Выбрана готовая карточка.")
 
 
 def generate_step_image(step, seed, *, offline=False, refresh=False):
     validate_step(step["text"])
     providers = [("HF_TOKEN", _generate_hf), ("POLLINATIONS_API_KEY", _generate_pollinations)]
-    if offline or (not step.get("image_prompt") and not any(os.getenv(key) for key, _ in providers)):
-        log.info("Local mode or no image credentials")
-        return local(step, seed)
+    closed = OFF if any(os.getenv(key) for key in KEYS) else ""
+    if offline or (not step.get("image_prompt") and not available()):
+        log.info("Local mode or image generation is not connected")
+        return local(step, seed, "" if offline else closed)
     try:
         description = scene(step.get("image_prompt") or generator.describe(step["text"]))
     except (ValueError, RuntimeError) as exc:
         failure("scene", exc)
-        return local(step, seed, "Не удалось описать сцену. Выбрана местная картинка.")
+        return local(step, seed, "Не удалось описать сцену.")
     prompt = STYLE + visuals.context(step) + description
     if refresh and step.get("trace", {}).get("prompt"):
         prompt = step["trace"]["prompt"]
@@ -126,12 +145,12 @@ def generate_step_image(step, seed, *, offline=False, refresh=False):
             return Picture(path, "cache", seed, description, trace=trace)
         except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
             failure("cache", exc)
-    if not any(os.getenv(key) for key, _ in providers):
-        log.info("No image credentials, matching locally")
-        return local(step, seed)
+    if not available():
+        log.info("Image generation is not connected, matching locally")
+        return local(step, seed, closed)
     started = time.monotonic()
     deadline = started + 32
-    warning = "Сервисы картинок недоступны. Выбрана местная картинка."
+    warning = "Сервис картинок не ответил."
     for key, generate in providers:
         if not os.getenv(key):
             log.info("Skipping %s: not configured", generate.__name__)
@@ -164,9 +183,11 @@ def generate_step_image(step, seed, *, offline=False, refresh=False):
             except Exception as exc:
                 code = failure(generate.__name__, exc)
                 if isinstance(exc, privacy.UnsafeFrame):
-                    warning = "Кадр не прошёл проверку на лица. Проверьте местную замену."
+                    warning = "Кадр не прошёл проверку на лица."
+                if isinstance(exc, quality.Unavailable):
+                    return local(step, seed, "Проверка картинок не отвечает.")
                 if code in (400, 401, 402, 403, 404, 429):
-                    warning = ("Проверьте доступ к модели и ключ." if code != 429 else "Исчерпан лимит картинок.")
+                    warning = refusal(code)
                     break
                 if attempt and (isinstance(exc, TimeoutError) or not isinstance(exc, (ValueError, OSError))):
                     break

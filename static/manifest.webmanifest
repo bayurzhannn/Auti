@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "NeuroStep",
+  "short_name": "NeuroStep",
+  "description": "Повседневные дела шаг за шагом",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f7f2",
+  "theme_color": "#f8f7f2",
+  "icons": [
+    {"src": "/app/static/icons/app-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/app/static/icons/app-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/app/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

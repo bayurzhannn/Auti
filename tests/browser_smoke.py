@@ -338,7 +338,7 @@ def main(directory):
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     env = dict(os.environ, NEUROSTEP_STAGE="dev", CLAMD_HOST="", HIBP_ENABLED="false", NEUROSTEP_DATA="instance", NEUROSTEP_ORIGIN="", LIBRARY_DIR="library", LOG_DIR="logs", LLM_BACKEND="groq",
-               GROQ_API_KEY="mock", HF_TOKEN="mock", POLLINATIONS_API_KEY="", TTS_ENABLED="false",
+               GROQ_API_KEY="mock", HF_TOKEN="mock", VISION_MODEL="mock", POLLINATIONS_API_KEY="", TTS_ENABLED="false",
                PHOTO_NO_TRAINING_VERIFIED="true", REFERENCE_CLOUD_ENABLED="true", OPENAI_API_KEY="fixture-only", PYTHONPATH=str(directory))
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "fixture:app",
                                "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],

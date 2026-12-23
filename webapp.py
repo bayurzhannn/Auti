@@ -332,6 +332,15 @@ async def index(request):
     return FileResponse(STATIC / "index.html")
 
 
+async def worker(request):
+    # Served from the root so that it covers the whole site.
+    return FileResponse(STATIC / "sw.js", media_type="text/javascript")
+
+
+async def manifest(request):
+    return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json")
+
+
 async def legal(request):
     contact = escape(os.getenv("PRIVACY_CONTACT") or "Организатор установки через «Мой аккаунт» → «Оставить отзыв о пилоте»")
     return HTMLResponse((BASE_DIR / "legal.html").read_text("utf8").replace("{{contact}}", contact)
@@ -403,7 +412,7 @@ async def tiptop_notify(request):
 site = Starlette(lifespan=lifespan, routes=[
     Route(PADDLE_PATH,paddle_notify,methods=["POST"]),
     *(Route(path, tiptop_notify, methods=["POST"]) for path in TIPTOP_PATHS),
-    Route("/privacy", legal), Route("/terms", legal), Route("/", index), Route("/health", health), Route("/api/{op}", api, methods=["POST"]),
+    Route("/privacy", legal), Route("/terms", legal), Route("/", index), Route("/sw.js", worker), Route("/manifest.webmanifest", manifest), Route("/health", health), Route("/api/{op}", api, methods=["POST"]),
     Route("/art/{filename}", artwork),
     Mount("/app/static", GZipMiddleware(StaticFiles(directory=STATIC))),
 ])

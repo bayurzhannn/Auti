@@ -39,7 +39,8 @@ def test_reject_quality(monkeypatch, bad):
 def test_review_unavailable_is_not_an_approval(monkeypatch, tmp_path):
     monkeypatch.setenv("HF_TOKEN", "mock")
     monkeypatch.delenv("POLLINATIONS_API_KEY", raising=False)
-    monkeypatch.delenv("VISION_MODEL", raising=False)
+    monkeypatch.setenv("VISION_MODEL", "mock")
+    monkeypatch.setattr(quality, "review", Mock(side_effect=TimeoutError))
     monkeypatch.setattr(art, "CACHE_DIR", tmp_path / "cache")
     wrong = (BASE / "cards/paste.jpg").read_bytes()
     mock = Mock(return_value=wrong, __name__="fixture")
@@ -47,7 +48,7 @@ def test_review_unavailable_is_not_an_approval(monkeypatch, tmp_path):
     monkeypatch.setattr(art.time, "sleep", lambda s: None)
     result = art.generate_step_image(demo.steps("Почистить зубы")[0], 101)
     assert result.source == "local" and not (tmp_path / "cache").exists()
-    assert [c.args[1] for c in mock.call_args_list] == [101, 102, 103]
+    assert [c.args[1] for c in mock.call_args_list] == [101]
 
 
 def test_history_limit_and_sqlite_provenance():

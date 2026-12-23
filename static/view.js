@@ -530,7 +530,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             <div class="chips">${chips.map(x=>btn("chip",x)).join("")}</div>
             <label>Где всё происходит<select id="room" ${d.online?"":"disabled"}>${choices({"":d.online?"По задаче":"В готовой серии",bath:"В ванной",kitchen:"На кухне",room:"В спальне",hall:"В прихожей"},d.room)}</select></label>
             <label>Знакомые детали <span>· необязательно</span><input id="details" maxlength="240" value="${esc(d.details)}" placeholder="Например, синяя щётка, мятная плитка"></label>
-            <p class="note">${d.online?"ИИ предложит 5–8 шагов. Проверьте каждый кадр. Текст может передаваться сервисам генерации.":"Без ключа ИИ выберите готовую задачу или введите шаги вручную. Для чистки зубов можно указать цвет щётки. Обстановка задаётся при генерации ИИ."} Не указывайте личные данные.</p>
+            <p class="note">${d.online?"ИИ предложит 5–8 шагов. "+(d.drawing?"Проверьте каждый кадр.":"Картинки для нового дела снимете сами, приложение подскажет шаг за шагом.")+" Текст может передаваться сервисам генерации.":"Без ключа ИИ выберите готовую задачу или введите шаги вручную. Для чистки зубов можно указать цвет щётки. Обстановка задаётся при генерации ИИ."} Не указывайте личные данные.</p>
             ${errors}<div class="buttons">${btn("create",d.error?"Повторить":"Составить шаги","primary")}${btn("manual","Ввести вручную")}</div></section>`
     }
     function loading(){
@@ -554,8 +554,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
             ${s.clip?btn("still","Оставить кадр","link"):""}
             ${d.saved && (s.personal||s.history||s.clip)?btn("ask_forget",ic("bin")+"Удалить фото и версии","danger"):""}
             ${s.history?btn("undo_frame",ic("back")+"Вернуть прежнюю версию","link"):""}
-            ${s.replay?btn("replay_frame","Повторить с тем же seed","link"):""}
-            ${s.personal?btn("restore",ic("repeat")+"Вернуть карточку","link"):btn("redraw",ic("repeat")+(s.retry?"Повторить":"Перерисовать"),"link")}</div></div>
+            ${s.replay&&d.drawing?btn("replay_frame","Повторить с тем же seed","link"):""}
+            ${s.personal?btn("restore",ic("repeat")+"Вернуть карточку","link"):d.drawing?btn("redraw",ic("repeat")+(s.retry?"Повторить":"Перерисовать"),"link"):""}</div></div>
             <div class="sort">${iconBtn("up","up","Выше",i===0)}${iconBtn("down","down","Ниже",i===rows.length-1)}
             ${iconBtn("remove","bin","Убрать шаг",rows.length<=1)}</div></article>`).join("")
     }
@@ -580,6 +580,7 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         const help=Object.keys(stats).filter(k=>k.startsWith("help_")).sort((a,b)=>stats[b]-stats[a])[0]
         const most=Object.keys(stats).filter(k=>k.startsWith("back_")).sort((a,b)=>stats[b]-stats[a])[0]
         return `${top}<section class="editor"><div class="line editHead"><h1>${esc(d.title)}</h1>${d.canPersonalize?btn("ref_start",ic("camera")+"По фото дома","referenceLink"):""}</div>
+            <div class="guideSlot"></div>
             <p>Нажмите на кадр, чтобы увеличить. Для каждого шага подойдёт фото или видео до 6 секунд и 12 МБ.</p>
             ${d.notice?`<p class="notice" role="status">${esc(d.notice)}</p>`:""}${errors}
             <small class="draftStatus" role="status"></small><div class="mediaStatus" role="status"></div><div class="split"><div id="listArea"><div id="list">${list()}</div>
@@ -606,7 +607,16 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
     function actions(){
         const ready=rows.every(s=>s.image&&!s.missing)
         const resume=d.resuming&&d.rows.map(r=>r.id).join()===rows.map(r=>r.id).join()?d.resuming:0
-        q(".actions").innerHTML=ready?
+        const empty=rows.filter(s=>s.missing).length
+        const next=rows.findIndex(s=>s.missing)
+        // Retrying cannot help while generation is off. Lead the adult through their own photos.
+        const own=!d.drawing&&empty&&rows.every(s=>s.image)
+        q(".guideSlot").innerHTML=own?`<div class="photoGuide paper"><strong role="status">Готово ${rows.length-empty} из ${rows.length}</strong>
+            <progress value="${rows.length-empty}" max="${rows.length}" aria-label="Шаги с картинками"></progress>
+            <p>Снимите шаг ${next+1}. «${esc(rows[next].text)}»</p>
+            ${btn("next_photo",ic("camera")+"Добавить фото","primary fill")}
+            <small>Покажите предмет и руки, без лица.</small></div>`:""
+        q(".actions").innerHTML=own?"":ready?
             btn("play",ic("play")+(resume?"Продолжить с шага "+(resume+1):"Начать квест"),"primary fill",resume?'data-resume="1"':"")+
             (resume?btn("play","Начать сначала","quiet fill"):"")+
             `<div class="buttons">${btn("save","Сохранить")}${btn("print",ic("print")+"PDF","",attr("Скачать PDF"))}</div>`:
@@ -986,6 +996,8 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
                 }
             }
             openPicker(input)
+        }else if(a==="next_photo"){
+            pickPhoto(false,{...payload,index:rows.findIndex(s=>s.missing)})
         }else if(a==="upload"){
             pickPhoto(false,payload)
         }else send(a,payload)

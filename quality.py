@@ -30,6 +30,14 @@ class Rejected(ValueError):
     pass
 
 
+class Unavailable(Rejected):
+    """No verdict was given. Another paid image would not help."""
+
+
+def configured():
+    return bool(os.getenv("VISION_MODEL"))
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -38,7 +46,7 @@ class NoRedirect(HTTPRedirectHandler):
 def review(image, command):
     model = os.getenv("VISION_MODEL")
     if not model:
-        raise Rejected("Локальная проверка ИИ не настроена.")
+        raise Unavailable("Локальная проверка ИИ не настроена.")
     buffer = BytesIO()
     image.save(buffer, "JPEG", quality=90)
     prompt = (
@@ -85,9 +93,12 @@ def evaluate(image, command):
                         return {"review": "catalog", "matches": 1.0}
     try:
         raw = Adapter("vision", "local", review).call(image, command)
-        verdict = Verdict.model_validate_json(raw)
     except Exception as exc:
-        raise Rejected("Проверка недоступна. Используйте готовую карточку.") from exc
+        raise Unavailable("Проверка недоступна. Используйте готовую карточку.") from exc
+    try:
+        verdict = Verdict.model_validate_json(raw)
+    except ValueError as exc:
+        raise Rejected("Проверка не дала понятного ответа.") from exc
     if (
         verdict.text
         or verdict.violence

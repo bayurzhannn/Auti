@@ -144,10 +144,42 @@ function modal(title, html, dismiss=true){
     panel.querySelector("[data-close]")?.addEventListener("click",()=>panel.close())
 }
 
+// Keep the browser's own banner away from a child. The adult installs from the account panel.
+let installer
+addEventListener("beforeinstallprompt",event=>{ event.preventDefault(); installer=event })
+addEventListener("appinstalled",()=>{
+    installer=null
+    if(panel.querySelector("#install"))panel.close()
+})
+const installed=()=>matchMedia("(display-mode: standalone)").matches || navigator.standalone===true
+
+function install(){
+    const agent=navigator.userAgent
+    const apple=/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints>1)
+    const local=["localhost","127.0.0.1"].includes(location.hostname)
+    const steps=apple?["Откройте эту страницу в Safari.","Нажмите «Поделиться».","Выберите «На экран „Домой“» и подтвердите."]:
+        ["Откройте эту страницу в Chrome.","Нажмите меню ⋮ справа вверху.","Выберите «Установить приложение» или «Добавить на главный экран»."]
+    modal("Установить NeuroStep",`<div id="install">
+        <p>На экране появится значок. NeuroStep будет открываться в отдельном окне, без адресной строки.</p>
+        ${installer?'<button type="button" class="primary fill" id="installNow">Установить</button>':
+            `<ol>${steps.map(step=>`<li>${step}</li>`).join("")}</ol>`}
+        ${local?"<p>Сейчас NeuroStep работает только на этом компьютере. На телефон его можно установить после размещения на сайте с HTTPS.</p>":""}
+        <p>Для занятий нужен интернет. Чтобы заниматься без него, скачайте плеер в редакторе квеста.</p></div>`)
+    const button=panel.querySelector("#installNow")
+    if(button)button.onclick=async()=>{
+        const prompt=installer
+        installer=null
+        button.disabled=true
+        await prompt.prompt()
+        panel.close()
+    }
+}
+
 function profile(){
     modal("Мой аккаунт", `<p id="identity"></p>
       ${active.organizer?'<button type="button" class="fill primary" data-account="report">Кабинет организатора</button>':""}
       <button type="button" class="fill" data-account="membership">Подписка и оплата</button>
+      ${installed()?"":'<button type="button" class="fill" data-account="install">Установить приложение</button>'}
       <button type="button" class="fill" data-account="feedback">Оставить отзыв о пилоте</button>
       <button type="button" class="fill" data-account="privacy">PIN и защита фото</button>
       <button type="button" class="fill" data-account="password">Сменить пароль</button>
@@ -415,6 +447,7 @@ function account(action){
     if(action==="membership" && active?.screen==="home")return membership()
     if(action==="profile")return profile()
     if(action==="report")return report()
+    if(action==="install")return install()
     const [title,html,button] = {
         logout:["Выйти из аккаунта?", "<p>Сохранённые квесты останутся в кабинете.</p>", "Выйти"],
         ticket:["Разрешить проверку?",'<p>Организатор сможет один раз проверить целостность файлов в течение часа. Он увидит только количество проверенных файлов и ошибок. Передайте код лично.</p>'+password("password","Пароль"),"Создать тикет"],
@@ -561,3 +594,4 @@ setInterval(async()=>{
 },10000)
 window.addEventListener("pageshow",event=>{if(event.persisted)boot()})
 boot()
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{})

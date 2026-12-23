@@ -341,6 +341,9 @@ def poll():
                     continue
                 visuals.adapt(step, ss.color, ss.model_teeth)
         ss.screen = "preview"
+        if not art.available():
+            # Nothing to generate. Match ready cards now and leave only the missing photos to the adult.
+            prepare()
         return
     for step in ss.steps:
         key = step["id"]
@@ -358,7 +361,7 @@ def poll():
             result = art.local(step, ss.seed, "Не удалось дождаться картинки.")
         step["retry"] = bool(result.warning)
         if result.warning:
-            ss.notice = result.warning + " Можно перерисовать позже."
+            ss.notice = result.warning + (" Можно перерисовать позже." if art.available() else "")
         if key in ss.images and ss.images[key] != PLACEHOLDER and (result.warning or result.source == "local"):
             step["retry"] = True
             ss.notice = "Новой картинки нет. Сохранили прежнюю. Проверьте ключи или выберите свой файл."
@@ -866,6 +869,7 @@ def cards():
 def model():
     out = dict(screen=ss.screen, title=ss.title, details=ss.details, notice=ss.notice,
                revision=ss.revision, auto=ss.auto, enabled=tts.ENABLED, online=generator.available(),
+               drawing=art.available(),
                prefs=ss.prefs, room=ss.room, voiceMode=ss.voice, tab=ss.tab, uid=ss.uid)
     if ss.screen == "home":
         data = family.read()

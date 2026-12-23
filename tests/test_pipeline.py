@@ -25,6 +25,7 @@ def providers(monkeypatch, tmp_path):
     monkeypatch.setattr(art, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setenv("HF_TOKEN", "mock")
     monkeypatch.setenv("POLLINATIONS_API_KEY", "mock")
+    monkeypatch.setenv("VISION_MODEL", "mock")
     monkeypatch.setattr(art.time, "sleep", lambda n: None)
     first = Mock(__name__="hf")
     second = Mock(__name__="pollinations")

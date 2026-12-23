@@ -72,6 +72,33 @@ def check_paddle_checkout(page):
         page.unroute(path, respond)
 
 
+def check_own_photos(page, visual):
+    """Without AI keys a new routine is finished step by step with the family's own photos."""
+    words = ["Возьми лейку", "Подними лейку", "Наклони лейку", "Полей цветок", "Поставь лейку"]
+    page.locator("[data-action=new]").first.click()
+    page.fill("#title", "Полить цветок")
+    page.click("[data-action=manual]")
+    for index, word in enumerate(words):
+        page.locator("#list input").nth(index).fill(word)
+    page.click("[data-action=prepare]")
+    page.locator(".photoGuide").wait_for()
+    visual("own-photos")
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.evaluate("scrollTo(0,0)")
+    box = page.locator("[data-action=next_photo]").bounding_box()
+    assert box["y"] + box["height"] <= 812
+    assert not page.locator("[data-action=redraw]").count()
+    for index in range(len(words)):
+        page.get_by_text(f"Снимите шаг {index + 1}.", exact=False).wait_for()
+        with page.expect_file_chooser() as chooser:
+            page.click("[data-action=next_photo]")
+        chooser.value.set_files(ROOT / "illustrations/cards/holder.jpg")
+    page.locator("[data-action=play]").first.wait_for()
+    assert not page.locator(".photoGuide").count()
+    page.locator("[data-action=home]").first.click()
+    page.locator(".hero").wait_for()
+
+
 def check(url, env):
     OUTPUT.mkdir(exist_ok=True)
     results = {}
@@ -182,6 +209,12 @@ def check(url, env):
         page.click("#panel [data-close]")
         check_paddle_checkout(page)
         page.add_script_tag(path=str(NODE / "axe-core/axe.min.js"))
+        page.click("[data-account=profile]")
+        page.click("[data-account=install]")
+        page.locator("#install").wait_for()
+        visual("install")
+        page.click("#panel [data-close]")
+        check_own_photos(page, visual)
         page.locator("[data-action=open]").first.click()
         page.locator(".editor").wait_for()
         visual("editor")

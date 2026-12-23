@@ -146,6 +146,7 @@ def test_detected_face_never_enters_generation_cache(local, monkeypatch):
     monkeypatch.setattr(image_gen, "CACHE_DIR", local)
     monkeypatch.setattr(image_gen.time, "sleep", lambda _: None)
     monkeypatch.setenv("HF_TOKEN", "mock")
+    monkeypatch.setenv("VISION_MODEL", "mock")
     monkeypatch.delenv("POLLINATIONS_API_KEY", raising=False)
     raw = (matcher.BASE / "cards" / "tap.jpg").read_bytes()
     monkeypatch.setattr(image_gen, "_generate_hf", lambda *args: raw)
