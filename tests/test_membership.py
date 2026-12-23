@@ -53,7 +53,7 @@ def test_parent_only_price_consent_and_mode(monkeypatch):
     state = a.act(home, "open", choice=home["cards"][0]["id"])
     player = a.act(state, "play", title=state["title"], rows=state["rows"], review=True, voice="off")
     assert player["screen"] == "player" and "planLimit" not in player
-    for op in ("membership", "checkout", "demo-payment", "cancel-invoice"):
+    for op in ("membership", "checkout", "demo-payment", "demo-refund", "cancel-invoice"):
         a.call(op, 403)
     a.call("action", 403, action="template_save", revision=player["revision"])
 
@@ -83,6 +83,21 @@ def test_demo_payment_isolated_cancel_and_purge(monkeypatch):
     with accounts.database() as db:
         assert not db.execute("SELECT 1 FROM membership_orders").fetchone()
         assert not db.execute("SELECT 1 FROM membership_receipts").fetchone()
+
+
+def test_demo_refund_replay_cannot_end_new_subscription():
+    a, b = Client(), Client()
+    a.register("plan-reset")
+    b.register("other")
+    key = buy(a, True)["id"]
+    a.call("demo-refund", 403, order=key)
+    assert a.call("demo-payment", order=key)["demoId"] == key
+    b.call("demo-refund", 404, order=key)
+    ended = a.call("demo-refund", order=key)
+    assert not ended["active"] and not ended["order"] and ended["history"][0]["returned"] == 199000
+    next_id = buy(a)["id"]
+    a.call("demo-payment", order=next_id)
+    assert a.call("demo-refund", order=key)["demoId"] == next_id
 
 
 def test_concurrent_double_tap():
@@ -246,6 +261,7 @@ def test_terminal_one_time_and_replay_protection(terminal):
     assert not a.call("membership")["active"]
     model["TestMode"] = True
     assert hook("pay", event) == hook("pay", event) == 0
+    a.call("demo-refund", 403, order=order["id"])
     assert hook("check", event) == 13
     assert hook("pay", dict(event, TransactionId=102)) == 13
     assert a.call("membership")["active"] and len(a.call("membership")["history"]) == 1

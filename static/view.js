@@ -461,11 +461,33 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         }).join("")+(!filtered.length?`<p class="empty">${message}</p>`:"")+
             (term||filter==="star"?"":btn("new",ic("plus")+"Создать новый квест","new-card"))
     }
+    function schedules(){
+        if(!d.slotNames)return ""
+        const saved=Object.entries(d.templates)
+        const full=saved.length>=d.planLimit
+        const names=Object.fromEntries(Object.entries(d.slotNames).filter(([key])=>!full||d.templates[key]))
+        const first=Object.keys(names).find(key=>!d.templates[key])||saved[0]?.[0]
+        return `<details class="routines" ${d.notice||d.error?"open":""}>
+            <summary>Мои распорядки · ${saved.length}</summary>
+            ${d.notice?`<p role="status" class="notice">${esc(d.notice)}</p>`:""}
+            <p>${full?"Можно обновить сохранённый распорядок.":"Свободных мест — "+(d.planLimit-saved.length)+" из "+d.planLimit+"."} Сегодняшние отметки сохранятся.</p>
+            ${saved.map(([key,items])=>`<div class="savedPlan">
+                <div><strong>${esc(d.slotNames[key])}</strong><small>${esc(items.map(id=>cardById(id)?.title).filter(Boolean).join(" · "))}</small></div>
+                ${btn("template_load","Выбрать","",`data-choice="${esc(key)}" aria-label="Выбрать распорядок ${esc(d.slotNames[key])}"`)}
+                ${btn("template_remove",ic("bin"),"quiet",`data-choice="${esc(key)}" aria-label="Удалить распорядок ${esc(d.slotNames[key])}"`)}
+            </div>`).join("")}
+            ${plan.length?`<div class="savePlan"><label>Название<select id="slot">${choices(names,first)}</select></label>
+                ${btn("template_save","Сохранить план","primary")}</div>`:"<p>Добавьте дела в план, чтобы его сохранить.</p>"}
+            <dialog class="planConfirm" aria-labelledby="confirmPlan"><h2 id="confirmPlan"></h2><p></p>
+              <div class="buttons">${btn("cancel","Отмена")}${btn("commit_plan","","primary")}</div></dialog>
+        </details>`
+    }
     function day(){
         const list=cards.filter(c=>!plan.includes(c)&&!c.duplicate)
         return `<section class="page"><div class="line"><h1>Мой день</h1>
             <span class="badge">${ic("check")}Сегодня ${plan.length-remaining.length} из ${plan.length}</span></div>
             <p>Соберите привычный порядок дел. Завтра отметки сбросятся, а план останется.</p>
+            ${schedules()}
             <div class="split"><div class="paper schedule">
             ${plan.length?btn("day_pdf",ic("print")+"Распечатать план","link printPlan"):""}
             ${plan.length?plan.map((c,i)=>`<div class="task ${d.done.includes(c.id)?"done":""}" data-index="${i}">
@@ -855,6 +877,26 @@ export default function neurostep({parentElement, data: d, setTriggerValue}) {
         if(a==="filter"){
             root.filter=el.dataset.filter
             return updateGrid()
+        }
+        if(["template_load","template_save","template_remove"].includes(a)){
+            const choice=el.dataset.choice||q("#slot").value
+            if((a==="template_save" && !d.templates[choice]) || (a==="template_load" && !plan.length))
+                return send(a,{tab,choice})
+            const dialog=q(".planConfirm")
+            const word={template_load:"Выбрать",template_save:"Заменить",template_remove:"Удалить"}[a]
+            dialog.querySelector("h2").textContent=word+" «"+d.slotNames[choice]+"»?"
+            dialog.querySelector("p").textContent={template_save:"В этом распорядке останутся только дела из плана на сегодня.",
+                template_load:"План на сегодня изменится. Отметки о выполнении останутся.",
+                template_remove:"План на сегодня и сами квесты останутся."}[a]
+            const commit=dialog.querySelector("[data-action=commit_plan]")
+            commit.textContent=word
+            commit.dataset.op=a
+            commit.dataset.choice=choice
+            return dialog.showModal()
+        }
+        if(a==="commit_plan"){
+            q(".planConfirm").close()
+            return send(el.dataset.op,{tab,choice:el.dataset.choice})
         }
         if(["morning","drop","earlier","later","append"].includes(a)){
             const ids=plan.map(c=>c.id)

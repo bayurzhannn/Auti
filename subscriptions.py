@@ -64,6 +64,16 @@ def overview(owner):
     with accounts.database() as db:
         order = current(db, owner)
         until = expiry(db, owner)
+        demo_id = None
+        if mode() == "demo" and until > now():
+            row = db.execute(
+                """SELECT o.id FROM membership_orders o JOIN membership_receipts r ON o.id=r.order_id
+                      WHERE o.family=? AND o.channel='demo' AND r.valid_until=?
+                      AND NOT EXISTS (SELECT 1 FROM membership_refunds f WHERE f.reference=r.reference)""",
+                (owner, until),
+            ).fetchone()
+            if row:
+                demo_id = row[0]
         history = [
             dict(row)
             for row in db.execute(
@@ -89,6 +99,7 @@ def overview(owner):
     active = until > now()
     return dict(
         mode=mode(),
+        demoId=demo_id,
         amount=PRICE,
         capacity=CAPACITY,
         active=active,
@@ -148,6 +159,16 @@ def change(owner, op, key):
         ).fetchone()
     if not order:
         raise accounts.Problem("Счёт не найден.", 404)
+    if op == "demo-refund":
+        if mode() != "demo" or order["status"] != "paid":
+            raise accounts.Problem("Доступно только для подтверждённой демоподписки.", 403)
+        with accounts.database(True) as db:
+            db.execute(
+                "INSERT OR IGNORE INTO membership_refunds VALUES(?,?,?)",
+                ("return-" + key, "demo-" + key, order["amount"] * 100),
+            )
+            db.execute("UPDATE membership_orders SET stopped=coalesce(stopped,?) WHERE id=?", (now(), key))
+        return
     if op == "demo-payment":
         if mode() != "demo":
             raise accounts.Problem("Имитация оплаты недоступна.", 403)
@@ -180,7 +201,7 @@ def operate(owner, op, data):
             raise accounts.Problem("Оформление недоступно.", 403)
         if op == "checkout":
             checkout(owner, data)
-        elif op in ("demo-payment", "cancel-invoice"):
+        elif op in ("demo-payment", "demo-refund", "cancel-invoice"):
             change(owner, op, data.get("order"))
         else:
             raise accounts.Problem("Неизвестная операция.", 404)

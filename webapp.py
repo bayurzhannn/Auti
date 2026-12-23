@@ -176,7 +176,7 @@ def operate(op, key, data, address):
     elif op != "view":
         if child:
             raise accounts.Problem("Вернуться в кабинет может взрослый.", 403)
-        if op in ("membership","checkout","cancel-invoice","demo-payment"):
+        if op in ("membership","checkout","cancel-invoice","demo-payment","demo-refund"):
             if op=="checkout":
                 accounts.verify_adult(user, text(data,"password"))
             return JSONResponse(subscriptions.operate(user["family"],op,data))

@@ -661,6 +661,7 @@ def dispatch(event):
             ss.notice = {"template_save":"Распорядок сохранён.", "template_load":"План на сегодня обновлён.",
                          "template_remove":"Распорядок удалён. План на сегодня не изменился."}[action]
         elif action == "plan":
+            ss.notice = ""
             family.change("plan", value=[k for k in event["plan"] if k in ss.choices])
         elif action == "star" and uid in ss.choices:
             family.change("star", uid)

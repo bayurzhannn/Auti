@@ -59,12 +59,52 @@ def check(url, env):
         page.locator(".hero").wait_for()
         print("Registration + first library, ms", round((time.monotonic() - start) * 1000))
         visual("library")
+        page.click("[data-account=profile]")
+        page.click("[data-account=membership]")
+        page.locator(".membership form").wait_for()
+        visual("membership")
+        assert not page.is_checked("[name=renew]")
+        page.check("[name=renew]")
+        page.fill(".membership [name=password]", "only test credentials")
+        page.click(".membership [type=submit]")
+        page.click("[data-pay=demo-payment]")
+        page.locator("[data-plans]").wait_for()
+        page.click("[data-pay=cancel-invoice]")
+        page.get_by_text("Продление выключено.", exact=False).wait_for()
+        page.click("[data-plans]")
+        page.click("[data-action=morning]")
+        page.locator(".task").first.wait_for()
+        page.click(".routines summary")
+        page.select_option("#slot", "weekday")
+        page.click("[data-action=template_save]")
+        page.get_by_text("Распорядок сохранён.").wait_for()
+        page.select_option("#slot", "weekend")
+        page.click("[data-action=template_save]")
+        page.locator(".savedPlan").nth(1).wait_for()
+        visual("routines")
+        page.click("[data-account=profile]")
+        page.click("[data-account=membership]")
+        page.click(".endDemo summary")
+        page.click("[data-end-demo]")
+        page.locator(".membership form").wait_for()
+        page.click("#panel [data-close]")
+        assert page.locator(".savedPlan").count() == 2
+        assert page.locator("#slot option").count() == 2
+        page.locator("[data-action=template_load]").first.click()
+        page.click("[data-action=commit_plan]")
+        page.get_by_text("План на сегодня обновлён.").wait_for()
+        page.locator("[data-action=template_remove]").first.click()
+        page.click("[data-action=commit_plan]")
+        page.get_by_text("Распорядок удалён.", exact=False).wait_for()
+        assert page.locator(".savedPlan").count() == 1
+        page.click("nav [data-tab=home]")
         page.locator("[data-action=open]").first.click()
         page.locator(".editor").wait_for()
         visual("editor")
         page.locator("[data-action=play]").first.click()
         page.locator(".player").wait_for()
         visual("player")
+        assert not page.locator("[data-account=membership], .membership, .routines").count()
         page.set_viewport_size({"width": 375, "height": 812})
         assert page.locator(".player button").evaluate_all("items=>items.every(n=>n.offsetHeight>=56)")
         for step in range(2, 6):
@@ -109,6 +149,7 @@ if __name__ == "__main__":
         env = dict(
             os.environ,
             NEUROSTEP_STAGE="dev",
+            SUBSCRIPTION_MODE="demo",
             NEUROSTEP_ORIGIN="",
             NEUROSTEP_DATA=folder,
             LOG_DIR=folder,
