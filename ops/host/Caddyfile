@@ -1,0 +1,10 @@
+# HTTPS certificates are issued and renewed automatically. Visits are not logged.
+{$DOMAIN} {
+	request_body {
+		max_size 36MiB
+	}
+	reverse_proxy neurostep:8560
+	handle_errors 502 503 504 {
+		respond "NeuroStep сейчас недоступен. Попробуйте через несколько минут."
+	}
+}

@@ -1,0 +1,44 @@
+# Shared parts of the pilot server. The application itself is started by ops/release.sh.
+name: neurostep-host
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      pilot:
+        ipv4_address: 172.30.0.2
+    # Uploads pass through this process. Equal limits keep them out of the swap file.
+    mem_limit: 256m
+    memswap_limit: 256m
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - ./clamd.conf:/etc/clamav/clamd.conf:ro
+      - signatures:/var/lib/clamav
+    networks:
+      - pilot
+    mem_limit: 2500m
+    memswap_limit: 4000m
+networks:
+  pilot:
+    name: neurostep
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          # Automatic addresses never overlap with the trusted proxy above.
+          ip_range: 172.30.0.128/25
+volumes:
+  caddy_data:
+  caddy_config:
+  signatures:
