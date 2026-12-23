@@ -17,5 +17,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install pip-audit bandit
-      - run: pip-audit -r requirements.txt
+      # Pillow has no fixed release yet and ImageMath is never used here, see tests/test_audit_exception.py.
+      # Remove the exception together with the Pillow update that fixes it.
+      - run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - run: bandit -ll -ii *.py
