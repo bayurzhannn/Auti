@@ -265,7 +265,81 @@ async function membership(){
             box.setAttribute("aria-busy","false")
         }
     }
+    function drawPaddle(state){
+        const {order,prices,until,history}=state
+        const demo=state.mode==="paddle_demo"
+        const pending=order?.status==="pending"
+        const dollars=cents=>new Intl.NumberFormat("ru-RU",{style:"currency",currency:"USD"}).format(cents/100)
+        const labels={month:"месяц",year:"год"}
+        const cost=plan=>dollars(prices[plan])+" в "+labels[plan]
+        const plan=order?.plan||"month"
+        const choose=!order||(pending&&!demo&&!order.url)
+        let actions=""
+        if(choose){
+            actions=`<form method="post">
+                ${pending?`<p>Счёт на ${cost(plan)} ещё не готов. Повторите запрос.</p>`:
+                `<fieldset class="usdPlans"><legend>Срок подписки</legend>
+                ${["month","year"].map(id=>`<label><input type="radio" name="plan" value="${id}" ${id===plan?"checked":""}>
+                    <span>${id==="month"?"На месяц":"На год"}<strong>${dollars(prices[id])}</strong></span></label>`).join("")}</fieldset>`}
+                ${password("password","Пароль взрослого")}
+                <label class="toggle"><input type="checkbox" name="renew" required>
+                <span>Согласен на тестовое продление за <b data-price>${cost(plan)}</b></span></label>
+                <button class="fill primary" type="submit">${pending?"Повторить запрос":demo?"Попробовать в демо":"Создать счёт в Paddle Sandbox"}</button>
+            </form>`
+        }else if(pending){
+            actions=`<p role="status">Тестовая подписка с продлением · ${cost(plan)}</p>
+              ${demo?'<button type="button" class="fill primary" data-pay="demo-payment">Подтвердить в демо</button>':
+              '<a class="bankLink" target="_blank" rel="noopener noreferrer">Открыть Paddle Sandbox ↗</a><p>Введите тестовые данные Paddle. Вернитесь сюда и нажмите «Проверить статус».</p>'}`
+        }else{
+            actions=`<p role="status">${until?"Доступ до "+when(until)+".":"Нет действующего оплаченного периода."}
+              ${order.renew?(demo?"Продление показано для примера.":"Продление в Sandbox · "+cost(order.plan)+"."):"Продление выключено."}</p>
+              ${until?'<button type="button" class="fill primary" data-plans>Перейти в «Мой день»</button>':""}`
+        }
+        box.innerHTML=`<div class="testLabel">${demo?"Демо в долларах · без карты и списаний":"Paddle Sandbox · только тестовая карта"}</div>
+            <div class="planCard"><div><h3>Семья</h3><b>${order?cost(order.plan):"до "+state.capacity+" распорядков"}</b></div>
+            <p>Квесты, фотографии и один распорядок остаются бесплатными.</p></div>
+            ${failure}${actions}
+            ${!demo&&order?'<button type="button" class="fill" data-pay="payment-status">Проверить статус</button>':""}
+            ${order?.renew?`<button type="button" class="fill quiet" data-pay="cancel-invoice">${pending?"Отменить счёт":"Отключить продление"}</button>`:""}
+            ${state.active&&demo?`<details class="endDemo"><summary>Завершить демо</summary>
+              <p>Имитируем полный возврат. Все распорядки останутся у вас.</p>
+              <button type="button" class="fill" data-pay="demo-refund">Вернуться на бесплатный тариф</button></details>`:""}
+            ${history.length?`<details><summary>Тестовые операции</summary>${history.map(item=>`<div class="entry"><span>${when(item.paid_at)}</span>
+              <strong>${dollars(item.amount)}</strong>${item.returned?`<span>Возврат · ${dollars(item.returned)}</span>`:""}</div>`).join("")}</details>`:""}
+            ${demo&&!order?'<button class="fill" type="button" data-tenge>Вернуться к тарифу в тенге</button>':""}
+            <button type="button" class="fill quiet" data-account="profile">Мой аккаунт</button>`
+        panel.scrollTop=0
+        const link=box.querySelector(".bankLink")
+        if(link)link.href=order.url
+        const form=box.querySelector("form")
+        if(form){
+            form.onchange=event=>{
+                if(event.target.name!=="plan")return
+                form.querySelector("[data-price]").textContent=cost(event.target.value)
+                form.elements.renew.checked=false
+            }
+            form.onsubmit=event=>{
+                event.preventDefault()
+                const selected=form.elements.plan?.value||plan
+                const input=form.elements.password
+                const data={provider:"paddle",plan:selected,amount:prices[selected],renew:form.elements.renew.checked,password:input.value}
+                input.value=""
+                return update("checkout",data)
+            }
+        }
+        box.onclick=event=>{
+            const button=event.target.closest("button")
+            if(!button||box.getAttribute("aria-busy")==="true")return
+            if(button.hasAttribute("data-tenge"))return update("membership")
+            if(button.hasAttribute("data-plans")){
+                panel.close()
+                return platform.querySelector('[data-tab="day"]')?.click()
+            }
+            if(button.dataset.pay)return update(button.dataset.pay,{provider:"paddle",order:order.id})
+        }
+    }
     function draw(state){
+        if(state.currency==="USD")return drawPaddle(state)
         const {order,mode,capacity,until,history}=state
         const demo=mode==="demo"
         const pending=order?.status==="pending"
@@ -307,6 +381,7 @@ async function membership(){
             ${history.length?`<details><summary>Тестовые операции</summary>${history.map(row=>`<div class="entry">
               <span>${when(row.paid_at)}</span><strong>${tenge(row.amount)}</strong>
               ${row.returned?`<span>Возврат · ${tenge(row.returned/100)}</span>`:""}</div>`).join("")}</details>`:""}
+            ${demo&&!order&&!state.active?'<button type="button" class="fill" data-dollar>Тарифы Paddle в долларах</button>':""}
             ${active.organizer?'<button type="button" class="fill" data-forecast>Рассчитать выручку</button>':""}
             <button type="button" class="fill quiet" data-account="profile">Мой аккаунт</button>`
         panel.scrollTop=0
@@ -323,6 +398,7 @@ async function membership(){
         box.onclick=event=>{
             const button=event.target.closest("button")
             if(!button || box.getAttribute("aria-busy")==="true")return
+            if(button.hasAttribute("data-dollar"))return update("membership",{provider:"paddle"})
             if(button.hasAttribute("data-forecast"))return forecast(state.amount)
             if(button.hasAttribute("data-plans")){
                 panel.close()

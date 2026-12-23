@@ -17,6 +17,61 @@ NODE = Path(os.environ.get("QA_NODE", ROOT / "node_modules")).resolve()
 OUTPUT = Path(os.environ.get("QA_REPORT", ROOT / "reports")).resolve()
 
 
+def check_paddle_checkout(page):
+    """Exercise sandbox UI without loading the third-party checkout or using credentials."""
+    preview = {
+        "currency": "USD",
+        "mode": "paddle_sandbox",
+        "prices": {"month": 599, "year": 5999},
+        "order": None,
+        "active": False,
+        "history": [],
+        "until": None,
+        "capacity": 8,
+    }
+    sequence = []
+    destination = "https://sandbox.pay.paddle.io/hsc_example?transaction_id=txn_example"
+
+    def respond(route):
+        operation = route.request.url.rsplit("/", 1)[-1]
+        data = route.request.post_data_json
+        sequence.append(operation)
+        if operation == "checkout":
+            assert data["plan"] == "month" and data["renew"] and data["amount"] == 599
+            preview["order"] = dict(
+                id="purchase", plan="month", amount=599, status="pending", renew=True, url=destination
+            )
+        elif operation == "payment-status":
+            assert data["order"] == "purchase"
+            preview["order"].update(status="paid", url=None)
+            preview.update(active=True, until=1924992000)
+        elif operation == "cancel-invoice":
+            assert data["order"] == "purchase"
+            preview["order"].update(renew=False)
+        route.fulfill(json=preview)
+
+    routes = ["**/api/" + op for op in ("membership", "checkout", "payment-status", "cancel-invoice")]
+    for path in routes:
+        page.route(path, respond)
+    page.click("[data-account=profile]")
+    page.click("[data-account=membership]")
+    page.fill(".membership [name=password]", "only test credentials")
+    page.check("[name=renew]")
+    page.click(".membership [type=submit]")
+    page.locator(".bankLink").wait_for()
+    assert page.get_attribute(".bankLink", "href") == destination
+    assert page.get_attribute(".bankLink", "rel") == "noopener noreferrer"
+    assert not page.locator("[data-plans], [data-pay=demo-payment]").count()
+    page.click("[data-pay=payment-status]")
+    page.locator("[data-plans]").wait_for()
+    page.click("[data-pay=cancel-invoice]")
+    page.get_by_text("Продление выключено.", exact=False).wait_for()
+    page.click("#panel [data-close]")
+    assert sequence == ["membership", "checkout", "payment-status", "cancel-invoice"]
+    for path in routes:
+        page.unroute(path, respond)
+
+
 def check(url, env):
     OUTPUT.mkdir(exist_ok=True)
     results = {}
@@ -98,6 +153,35 @@ def check(url, env):
         page.get_by_text("Распорядок удалён.", exact=False).wait_for()
         assert page.locator(".savedPlan").count() == 1
         page.click("nav [data-tab=home]")
+        page.locator(".hero").wait_for()
+        page.click("[data-account=profile]")
+        page.click("[data-account=membership]")
+        page.click("[data-dollar]")
+        page.locator(".usdPlans").wait_for()
+        visual("paddle")
+        assert page.is_checked("[value=month]") and not page.is_checked("[name=renew]")
+        page.check("[name=renew]")
+        page.check("[value=year]")
+        assert not page.is_checked("[name=renew]")
+        assert "59,99" in page.locator("[data-price]").inner_text()
+        page.fill(".membership [name=password]", "only test credentials")
+        page.check("[name=renew]")
+        page.click(".membership [type=submit]")
+        page.click("[data-pay=demo-payment]")
+        page.locator("[data-plans]").wait_for()
+        page.reload()
+        page.locator(".hero").wait_for()
+        page.click("[data-account=profile]")
+        page.click("[data-account=membership]")
+        page.click("[data-pay=cancel-invoice]")
+        page.get_by_text("Продление выключено.", exact=False).wait_for()
+        page.click(".endDemo summary")
+        page.click("[data-pay=demo-refund]")
+        page.click("[data-tenge]")
+        page.locator("[data-dollar]").wait_for()
+        page.click("#panel [data-close]")
+        check_paddle_checkout(page)
+        page.add_script_tag(path=str(NODE / "axe-core/axe.min.js"))
         page.locator("[data-action=open]").first.click()
         page.locator(".editor").wait_for()
         visual("editor")

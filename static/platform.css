@@ -127,6 +127,14 @@ main.homePage{max-width:1680px}
 #panel .membership .toggle{font-weight:580;font-size:15px;align-items:flex-start}
 #panel .membership .toggle input{height:22px;margin:0}
 .membership[aria-busy=true] :is(button,a){opacity:.65;pointer-events:none}
+#panel .usdPlans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0;margin:15px 0;border:0;min-width:0}
+#panel .usdPlans legend{font-size:15px;font-weight:700;padding:0;margin-bottom:8px}
+#panel .usdPlans label{display:flex;gap:9px;align-items:center;padding:13px 10px;border:1px solid var(--border);border-radius:12px;cursor:pointer;margin:0;font-size:14px}
+#panel .usdPlans label:has(:checked){border-color:#266b5b;background:#eef7f2;box-shadow:inset 0 0 0 1px #266b5b}
+#panel .usdPlans input{margin:0;flex:none;width:18px;height:18px;min-height:18px;accent-color:var(--brand)}
+#panel .usdPlans strong{display:block;font-size:18px;color:#18594a}
+#panel .membership form{margin-top:16px}
+@media(max-width:355px){#panel .usdPlans{grid-template-columns:1fr}}
 .bankLink{display:block;border-radius:12px;background:#195c4c;color:white;padding:14px;text-align:center;font-weight:700}
 #panel .membership summary,.routines summary{cursor:pointer;color:#235746;font-size:16px;font-weight:740;padding:14px 0}
 .entry{font-size:15px;padding:12px 0;border-top:1px solid var(--border)}
