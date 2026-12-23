@@ -7,7 +7,23 @@ export NEUROSTEP_PASSPHRASE_FILE=/run/trial-passphrase NEUROSTEP_SIZE_GB=2
 head -c 24 /dev/urandom | base64 | tr -d '\n' > "$NEUROSTEP_PASSPHRASE_FILE"
 mkdir -p /opt/neurostep
 git clone -q "$PWD" /opt/neurostep/src
-trap 'code=$?; if [ $code != 0 ]; then docker ps -a; docker logs --tail 30 neurostep; docker logs --tail 30 neurostep-host-caddy-1; fi; exit $code' EXIT
+log=/run/trial.log
+exec > >(tee "$log") 2>&1
+report() {
+  code=$?
+  if [ "$code" != 0 ]; then
+    docker ps -a || true
+    for name in neurostep neurostep-host-caddy-1 neurostep-host-clamav-1; do
+      echo "-- $name"
+      docker logs --tail 12 "$name" || true
+    done
+    sleep 1
+    # An annotation is readable on the run page without opening the full log.
+    echo "::error title=Server trial::$(tail -n 60 "$log" | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+  fi
+  exit "$code"
+}
+trap report EXIT
 step() { echo "== $1"; }
 fail() { echo "FAILED $1" >&2; exit 1; }
 

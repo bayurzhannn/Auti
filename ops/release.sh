@@ -34,7 +34,7 @@ start() {
     -e NEUROSTEP_DATA=/data -e LOG_DIR=/data/logs \
     --mount "type=bind,source=$data,target=/data" \
     --mount "type=bind,source=$secrets,target=/run/secrets,readonly" "$1" || return 1
-  for n in $(seq 1 35); do
+  for _ in $(seq 1 35); do
     status=$(docker inspect --format '{{.State.Health.Status}}' neurostep) || return 1
     if [ "$status" = healthy ]; then return 0; fi
     sleep 2

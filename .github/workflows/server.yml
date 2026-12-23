@@ -16,5 +16,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: shellcheck -S warning ops/*.sh tests/server_trial.sh
-      - run: sudo -E bash tests/server_trial.sh
+      - name: Check the scripts
+        shell: bash
+        run: shellcheck -S warning -f gcc ops/*.sh tests/server_trial.sh | sed 's/^/::error::/'
+      - name: Install, reboot, update and roll back
+        if: ${{ !cancelled() }}
+        run: sudo -E bash tests/server_trial.sh
