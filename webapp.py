@@ -98,8 +98,12 @@ def text(data, key, limit=128):
     return value
 
 
+def open_test():
+    return os.getenv("OPEN_TEST") == "true"
+
+
 def signed_out():
-    reply = JSONResponse({"signedIn": False, "invitation": bool(ORIGIN)})
+    reply = JSONResponse({"signedIn": False, "invitation": bool(ORIGIN) and not open_test(), "trial": open_test()})
     reply.delete_cookie(COOKIE, secure=bool(ORIGIN), httponly=True, samesite="strict")
     return reply
 
@@ -112,7 +116,7 @@ def operate(op, key, data, address):
         if op == "register":
             if data.get("adult") is not True:
                 raise accounts.Problem("Регистрацию подтверждает взрослый.")
-            token = accounts.register(login, password, text(data, "code").strip() if ORIGIN else None)
+            token = accounts.register(login, password, text(data, "code").strip() if ORIGIN and not open_test() else None)
         else:
             puzzle = guard.challenge("login:" + accounts.digest(login), data)
             if puzzle:

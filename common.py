@@ -26,7 +26,12 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent
 if os.getenv("NEUROSTEP_STAGE", "dev") == "dev":
     load_dotenv(BASE_DIR / ".env")
+    if os.getenv("OPEN_TEST") == "true":
+        # The free host assigns the public address itself.
+        os.environ.setdefault("NEUROSTEP_ORIGIN", os.getenv("RENDER_EXTERNAL_URL", ""))
 else:
+    if os.getenv("OPEN_TEST"):
+        raise RuntimeError("OPEN_TEST is only for a throwaway site without family data")
     if not os.getenv("NEUROSTEP_ORIGIN") or not os.getenv("PRIVACY_CONTACT") or not os.getenv("CLAMD_HOST"):
         raise RuntimeError("Configure HTTPS, the privacy contact and ClamAV before deployment")
     if os.getenv("ENCRYPTED_STORAGE_VERIFIED") != "true":

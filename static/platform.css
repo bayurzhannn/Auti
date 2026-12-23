@@ -21,6 +21,7 @@ main.welcome{display:grid;grid-template-columns:1.05fr 1fr;min-height:100dvh;max
 .kicker::before{content:"";width:26px;height:3px;background:#d3983c;border-radius:2px}
 main.welcome .access h1{font-size:clamp(29px,2.6vw,42px);margin-top:15px;letter-spacing:-.05em}
 .access p{margin:12px 0 30px;max-width:372px}
+.trial{margin:0 0 24px;padding:14px 16px;border-radius:12px;background:#fdf1cf;color:#4f3d0c;font-size:14px;line-height:1.5}
 .welcome label,#panel label{font-size:15px;font-weight:680}
 #signin input:not([type=checkbox]),#panel :is(input,textarea,select){background:white;color:var(--ink);border:1px solid #becdc6;font-weight:560;
  min-height:54px;border-radius:12px}

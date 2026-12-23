@@ -7,7 +7,7 @@ const channel = "BroadcastChannel" in window ? new BroadcastChannel("neurostep")
 const mark = '<div class="logo"><img src="/app/static/mark.svg" width="34" height="34" alt="">Neuro<span>Step</span></div>'
 const arrow = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>'
 const failure = '<div role="alert" class="problem" hidden></div>'
-let session, active, lifetime = 0, invite = false
+let session, active, lifetime = 0, invite = false, trial = false
 const password = (name, title, fresh=false) =>
     `<label>${title}<span class="secret">
        <input name="${name}" required autocomplete="${fresh?"new":"current"}-password" type="password" maxlength="128" ${fresh?'minlength="12" placeholder="От 12 символов"':""}>
@@ -72,6 +72,7 @@ function welcome(register=false, note=""){
       </section>
       <section class="access">
         <form id="signin" method="post">
+          ${trial?'<div class="trial" role="note"><b>Тестовая версия.</b> Аккаунты и квесты могут удалиться в любой момент. Не указывайте настоящие имена и пароли от других сайтов.</div>':""}
           <div class="kicker">Семейный кабинет</div>
           <h1>${register?"Создайте аккаунт":"Вход для родителей"}</h1>
           <p>${register?"Один аккаунт для семьи. Пожалуйста, не указывайте имя ребёнка.":"Здесь хранятся ваши квесты, план дня и история занятий."}</p>
@@ -488,7 +489,7 @@ function account(action){
                 return show(body)
             }
             channel?.postMessage("changed")
-            invite = body.invitation
+            invite = body.invitation; trial = body.trial
             welcome(false,action==="password"?"Пароль изменён. Войдите заново.":"")
         })
     }
@@ -521,7 +522,7 @@ function recover(error,retry){
 
 function show(body){
     if(!body.signedIn){
-        invite = body.invitation
+        invite = body.invitation; trial = body.trial
         return welcome()
     }
     active = body.view

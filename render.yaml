@@ -1,0 +1,15 @@
+# Бесплатный тестовый сайт. Данные стираются при каждом перезапуске.
+# Для пилота с семьями используйте docs/HOSTING.md.
+services:
+  - type: web
+    name: neurostep-test
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: open-test
+    healthCheckPath: /health
+    envVars:
+      - key: OPEN_TEST
+        value: "true"
+      - key: PORT
+        value: "8560"

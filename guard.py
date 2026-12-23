@@ -111,6 +111,8 @@ def scan(raw):
     host = os.getenv("CLAMD_HOST")
     if b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in raw:
         raise ValueError("Файл заблокирован.")
+    if os.getenv("OPEN_TEST") == "true":
+        raise accounts.Problem("В тестовой версии загрузка фото и видео отключена.")
     if not host and not os.getenv("NEUROSTEP_ORIGIN"):
         return
     try:

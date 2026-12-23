@@ -247,3 +247,17 @@ def test_private_import_and_restorable_backup(tmp_path):
         assert not db.execute("SELECT * FROM invitations").fetchone()
     finally:
         db.close()
+
+
+def test_open_trial_needs_no_invitation(monkeypatch):
+    client = Client()
+    client.origin = "https://trial.example"
+    monkeypatch.setattr(webapp, "ORIGIN", client.origin)
+    monkeypatch.setattr(webapp, "COOKIE", "__Host-neurostep")
+    monkeypatch.setenv("OPEN_TEST", "true")
+    entry = client.call("view")
+    assert entry["trial"] and not entry["invitation"]
+    client.call("register", 400, login="tester", password=SECRET)
+    client.call("register", login="tester", password=SECRET, adult=True)
+    assert b"Secure" in client.headers[b"set-cookie"]
+    assert client.call("view")["signedIn"]
