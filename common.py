@@ -31,7 +31,7 @@ else:
         raise RuntimeError("Configure HTTPS, the privacy contact and ClamAV before deployment")
     if os.getenv("ENCRYPTED_STORAGE_VERIFIED") != "true":
         raise RuntimeError("Verify the encrypted data mount before deployment")
-    for name in ("OPENAI_API_KEY", "HF_TOKEN", "POLLINATIONS_API_KEY", "GROQ_API_KEY"):
+    for name in ("OPENAI_API_KEY", "HF_TOKEN", "POLLINATIONS_API_KEY", "GROQ_API_KEY", "TIPTOP_TEST_SECRET"):
         if os.getenv(name):
             raise RuntimeError("Use mounted secrets outside development")
         if os.getenv(name + "_FILE"):

@@ -656,6 +656,10 @@ def dispatch(event):
                 raise ValueError("Проверьте и сохраните обложки всех дел перед печатью.")
             pdf = schedule_pdf("Мой день", [s[0] for s in selection], [s[1] for s in selection])
             ss.download = base64.b64encode(pdf).decode()
+        elif action in ("template_load", "template_save", "template_remove"):
+            family.change(action,uid,ss.choices)
+            ss.notice = {"template_save":"Распорядок сохранён.", "template_load":"План на сегодня обновлён.",
+                         "template_remove":"Распорядок удалён. План на сегодня не изменился."}[action]
         elif action == "plan":
             family.change("plan", value=[k for k in event["plan"] if k in ss.choices])
         elif action == "star" and uid in ss.choices:

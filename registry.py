@@ -146,6 +146,14 @@ def purge():
 
 def erase(owner):
     with accounts.database(True) as db:
+        if db.execute(
+            """SELECT 1 FROM membership_orders WHERE family=? AND channel='tiptop_test'
+            AND renew=1 AND status!='cancelled' AND stopped IS NULL""",
+            (owner,),
+        ).fetchone():
+            raise accounts.Problem(
+                "Сначала отключите продление или отмените тестовый счёт в разделе подписки."
+            )
         db.execute("INSERT OR IGNORE INTO pending_purge VALUES(?)", (owner,))
         db.execute("DELETE FROM families WHERE id=?", (owner,))
     purge()

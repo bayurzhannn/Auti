@@ -9,6 +9,7 @@ from common import atomic_write, failure
 from contextlib import nullcontext
 
 import accounts
+import routines
 import workspace
 import library
 
@@ -80,12 +81,16 @@ def change(action, uid="", value=None):
             data["settings"] = settings(value)
         elif action == "plan":
             data["plan"] = list(dict.fromkeys(value))
+        elif action in ("template_load", "template_save", "template_remove"):
+            routines.change(db,owner,action,uid,data,value)
         elif action == "star":
             if uid in data["stars"]:
                 data["stars"].remove(uid)
             else:
                 data["stars"].append(uid)
         elif action in {"migrate", "remove"}:
+            if owner:
+                routines.remap(db,owner,uid,value)
             for group in ("plan", "stars"):
                 data[group] = list(dict.fromkeys(value if k == uid else k for k in data[group]
                                                 if k != uid or value))

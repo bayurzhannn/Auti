@@ -17,6 +17,9 @@ from starlette.staticfiles import StaticFiles
 import accounts
 import app as controller
 import pilot
+import subscriptions
+import payment_events
+import routines
 import registry
 import events
 from common import request_id
@@ -173,6 +176,10 @@ def operate(op, key, data, address):
     elif op != "view":
         if child:
             raise accounts.Problem("Вернуться в кабинет может взрослый.", 403)
+        if op in ("membership","checkout","cancel-invoice","demo-payment"):
+            if op=="checkout":
+                accounts.verify_adult(user, text(data,"password"))
+            return JSONResponse(subscriptions.operate(user["family"],op,data))
         if op=="support-step":
             choice = text(data,"choice")
             pos = data.get("step")
@@ -253,6 +260,11 @@ def operate(op, key, data, address):
     elif not child:
         result["login"] = user["login"]
         result["organizer"] = bool(user["organizer"])
+        if result.get("screen")=="home" and result.get("tab")=="day":
+            with accounts.database() as db:
+                result["templates"]=routines.templates(db,user["family"])
+                result["slotNames"]=routines.SLOTS
+                result["planLimit"]=subscriptions.limit(db,user["family"])
         result["local"] = bool(prefs["local_only"])
         result["blur"] = bool(prefs["blur"])
     if prefs["pin"]:
@@ -341,7 +353,32 @@ async def health(request):
     return JSONResponse({"ok": ready}, status_code=200 if ready else 503)
 
 
+TIPTOP_PATHS = {"/payments/tiptop/"+kind: kind for kind in ("check","pay","fail","refund","recurrent")}
+
+
+async def tiptop_notify(request):
+    if request.headers.get("content-type","").split(";")[0].strip().lower()!="application/x-www-form-urlencoded":
+        return JSONResponse({"code":13},415)
+    try:
+        raw=bytearray()
+        async for chunk in request.stream():
+            if len(raw)+len(chunk)>65536:
+                return JSONResponse({"code":13},413)
+            raw.extend(chunk)
+        signature=request.headers.get("content-hmac","").encode("ascii")
+        code=await run_in_threadpool(payment_events.notify,TIPTOP_PATHS[request.scope["path"]],bytes(raw),signature)
+        return JSONResponse({"code":code})
+    except accounts.Problem as exc:
+        return JSONResponse({"code":13},exc.status)
+    except (ClientDisconnect, KeyError, ValueError, OverflowError):
+        return JSONResponse({"code":13},400)
+    except Exception as exc:
+        failure("test notification",exc)
+        return JSONResponse({"code":13},503)
+
+
 site = Starlette(lifespan=lifespan, routes=[
+    *(Route(path, tiptop_notify, methods=["POST"]) for path in TIPTOP_PATHS),
     Route("/privacy", legal), Route("/terms", legal), Route("/", index), Route("/health", health), Route("/api/{op}", api, methods=["POST"]),
     Route("/art/{filename}", artwork),
     Mount("/app/static", GZipMiddleware(StaticFiles(directory=STATIC))),
@@ -360,7 +397,7 @@ class Boundary:
         expected = ORIGIN or "http://" + host
         local = host.split(":")[0] in ("localhost", "127.0.0.1")
         if ((ORIGIN and host != urlsplit(ORIGIN).netloc) or (not ORIGIN and not local)
-                or (scope["method"] == "POST" and origin != expected)):
+                or (scope["method"] == "POST" and origin != expected and scope["path"] not in TIPTOP_PATHS)):
             return await JSONResponse({"error": "Недопустимый адрес запроса."}, 403)(scope, receive, send)
 
         async def protect(message):
