@@ -43,15 +43,7 @@ jobs:
           curl --fail http://127.0.0.1:8560/health
           docker compose down
   server:
-    # A real disposable Ubuntu machine. Repeats the whole installation from docs/HOSTING.md.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: shellcheck -S warning ops/*.sh tests/server_trial.sh
-      - run: sudo -E bash tests/server_trial.sh
+    uses: ./.github/workflows/server.yml
   deploy:
     if: github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
     needs: [verify, safeguards, server]
