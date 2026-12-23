@@ -27,6 +27,16 @@ trap report EXIT
 step() { echo "== $1"; }
 fail() { echo "FAILED $1" >&2; exit 1; }
 
+step "Free the web ports of the CI image"
+if [ -n "$(ss -Htln '( sport = :80 or sport = :443 )')" ]; then
+  if bash /opt/neurostep/src/ops/setup.sh "$domain" privacy@example.org; then fail "busy ports accepted"; fi
+fi
+for pid in $(ss -Htlnp '( sport = :80 or sport = :443 )' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do
+  unit=$(ps -o unit= -p "$pid" || true)
+  echo "$pid $(ps -o args= -p "$pid" || true) $unit"
+  if [ -n "$unit" ]; then systemctl stop "$unit"; fi
+done
+
 step "Installation"
 code=$(bash /opt/neurostep/src/ops/setup.sh "$domain" privacy@example.org | tee /dev/stderr | tail -1)
 # The internal name gets a local certificate, the rest of the path is the same as for a real domain.

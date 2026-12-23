@@ -17,6 +17,9 @@ stop() { echo "$1" >&2; exit 1; }
 [[ "$domain" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || stop "Первым укажите домен, например pilot.example.kz"
 [[ "$contact" =~ ^[^[:space:]@]+@[^[:space:]@]+$ ]] || stop "Вторым укажите почту для вопросов о данных."
 [ -d "$home/src/.git" ] || stop "Проект должен лежать в $home/src"
+# A repeated setup finds the ports taken by its own proxy.
+busy=$(ss -Htlnp '( sport = :80 or sport = :443 )' | grep -v docker-proxy || true)
+[ -z "$busy" ] || stop "Порты 80 и 443 нужны сайту, но заняты другой программой. $busy"
 [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -ge 3500 ] || stop "Нужно не меньше 4 ГБ памяти."
 
 echo "1/5 Программы"
