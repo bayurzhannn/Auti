@@ -148,7 +148,8 @@ def load(indices, encoded=None, example=None, *, local=False):
         if example not in candidates:
             raise ValueError("Серия недоступна. Вернитесь в библиотеку.")
         source, story = candidates[example]
-        scene = reference.analyse(base64.b64encode(source.read_bytes()).decode())
+        # These files ship with the application, a family cannot replace them.
+        scene = reference.analyse(base64.b64encode(source.read_bytes()).decode(), bundled=True)
         raw = story.read_bytes()
     else:
         if not isinstance(encoded, str) or len(encoded) > MAX_BYTES*4//3:

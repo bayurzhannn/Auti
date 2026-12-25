@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from http.cookies import SimpleCookie
 import sqlite3
+import time
 from zipfile import ZipFile
 
 import pytest
@@ -261,3 +262,29 @@ def test_open_trial_needs_no_invitation(monkeypatch):
     client.call("register", login="tester", password=SECRET, adult=True)
     assert b"Secure" in client.headers[b"set-cookie"]
     assert client.call("view")["signedIn"]
+
+
+def test_open_trial_explains_why_a_photo_is_refused(monkeypatch):
+    client = Client()
+    monkeypatch.setenv("OPEN_TEST", "true")
+    state = client.act(client.register("tester"), "ref_start")
+    state = client.act(state, "ref_upload", file="aW1hZ2U=")
+    for _ in range(100):
+        if state["phase"] != "analysis":
+            break
+        time.sleep(0.02)
+        state = client.act(state, "tick")
+    assert state["error"] == "В тестовой версии загрузка фото и видео отключена."
+
+
+@pytest.mark.parametrize("title", ["Почистить зубы", "Помыть руки"])
+def test_open_trial_keeps_the_built_in_example(monkeypatch, title):
+    client = Client()
+    monkeypatch.setenv("OPEN_TEST", "true")
+    state = client.act(client.register("tester"), "ref_example", preset=title)
+    until = time.monotonic() + 30
+    while state["phase"] == "unpack" and time.monotonic() < until:
+        time.sleep(0.05)
+        state = client.act(state, "tick")
+    assert (state["phase"], state["error"]) == ("review", "")
+    assert state["finished"] == state["targetCount"]

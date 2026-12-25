@@ -11,6 +11,7 @@ from functools import lru_cache
 from workspace import Session, WorkerPool
 from PIL import Image, ImageOps
 
+import accounts
 import clips
 import demo
 import offline
@@ -816,7 +817,8 @@ def handle(event):
         ss.error = str(exc) if type(exc) in (ValueError, RuntimeError, privacy.UnsafeFrame) else "Проверьте введённые данные."
     except Exception as exc:
         failure("event", exc)
-        ss.error = "Не удалось выполнить действие. Проверьте файлы и повторите попытку."
+        # A Problem already carries text for the family.
+        ss.error = str(exc) if isinstance(exc, accounts.Problem) else "Не удалось выполнить действие. Проверьте файлы и повторите попытку."
         if ss.screen == "loading":
             ss.jobs = {}
             ss.screen = "preview" if ss.steps else "create"

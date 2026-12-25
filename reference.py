@@ -61,12 +61,13 @@ def jpeg(image):
     return out.getvalue()
 
 
-def read_photo(encoded):
+def read_photo(encoded, bundled=False):
     try:
         if not isinstance(encoded, str) or len(encoded) > MAX_PHOTO * 4 // 3:
             raise ValueError()
         decoded = base64.b64decode(encoded, validate=True)
-        guard.scan(decoded)
+        if not bundled:
+            guard.scan(decoded)
         with Image.open(io.BytesIO(decoded), formats=["JPEG", "PNG"]) as im:
             if (im.width * im.height > 25_000_000 or min(im.size) < 240 or max(im.size) > 8192
                     or getattr(im, "n_frames", 1) != 1):
@@ -184,8 +185,8 @@ class Scene:
     material: local_scene.Materials | None = None
 
 
-def analyse(encoded):
-    return analyse_checked(read_photo(encoded))
+def analyse(encoded, bundled=False):
+    return analyse_checked(read_photo(encoded, bundled))
 
 
 def analyse_checked(raw):
