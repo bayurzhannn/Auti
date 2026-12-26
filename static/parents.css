@@ -120,7 +120,7 @@ main:not(.playerPage,.finalePage) .chip{font-size:14px}
 .proofGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(186px,1fr));gap:16px;margin:22px 0}
 .actionScale{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;color:#214842}
 .actionScale>div{display:flex;background:#e5eee9;border-radius:13px;padding:4px}
-.actionScale button{flex:1 1 0;padding:8px 15px;background:transparent;min-height:42px;font-size:15px;border:1px solid transparent;border-radius:10px;color:#365851}
+.actionScale button{flex:1 1 0;white-space:nowrap;padding:8px 15px;background:transparent;min-height:42px;font-size:15px;border:1px solid transparent;border-radius:10px;color:#365851}
 .actionScale button[aria-pressed=true]{background:white;border-color:#94b6a9;color:#105649;box-shadow:0 1px 3px #12352b13}
 @media(max-width:530px){
  .actionScale>div{width:100%}

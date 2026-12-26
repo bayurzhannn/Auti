@@ -24,9 +24,16 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def open_test():
+    """The throwaway public site on free hosting, see render.yaml."""
+    return os.getenv("OPEN_TEST") == "true"
+
+
 if os.getenv("NEUROSTEP_STAGE", "dev") == "dev":
     load_dotenv(BASE_DIR / ".env")
-    if os.getenv("OPEN_TEST") == "true":
+    if open_test():
         # The free host assigns the public address itself.
         os.environ.setdefault("NEUROSTEP_ORIGIN", os.getenv("RENDER_EXTERNAL_URL", ""))
 else:

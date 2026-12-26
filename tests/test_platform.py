@@ -1,5 +1,6 @@
 """HTTP and database checks with disposable families and no external services."""
 import asyncio
+import base64
 from concurrent.futures import ThreadPoolExecutor
 import json
 from http.cookies import SimpleCookie
@@ -15,6 +16,7 @@ import family
 import image_gen
 import library
 import manage
+import series
 import tts
 import webapp
 import workspace
@@ -264,17 +266,35 @@ def test_open_trial_needs_no_invitation(monkeypatch):
     assert client.call("view")["signedIn"]
 
 
-def test_open_trial_explains_why_a_photo_is_refused(monkeypatch):
+def test_open_trial_builds_a_quest_from_a_photo(monkeypatch):
     client = Client()
     monkeypatch.setenv("OPEN_TEST", "true")
+    monkeypatch.setenv("NEUROSTEP_ORIGIN", "https://trial.example")
+    state = client.act(client.register("tester"), "ref_start")
+    state = client.act(state, "ref_select", preset="Помыть руки")
+    photo = base64.b64encode((series.ROOT / "sink.png").read_bytes()).decode()
+    state = client.act(state, "ref_upload", file=photo)
+    until = time.monotonic() + 60
+    while state["phase"] in ("analysis", "render") and time.monotonic() < until:
+        time.sleep(0.05)
+        state = client.act(state, "tick")
+    assert (state["phase"], state["error"]) == ("review", "")
+    assert state["finished"] == state["targetCount"]
+
+
+def test_the_reason_for_a_refusal_reaches_the_family(monkeypatch):
+    def refuse(*_):
+        raise accounts.Problem("Понятная причина.")
+
+    client = Client()
+    monkeypatch.setattr("guard.scan", refuse)
     state = client.act(client.register("tester"), "ref_start")
     state = client.act(state, "ref_upload", file="aW1hZ2U=")
-    for _ in range(100):
-        if state["phase"] != "analysis":
-            break
+    until = time.monotonic() + 10
+    while state["phase"] == "analysis" and time.monotonic() < until:
         time.sleep(0.02)
         state = client.act(state, "tick")
-    assert state["error"] == "В тестовой версии загрузка фото и видео отключена."
+    assert state["error"] == "Понятная причина."
 
 
 @pytest.mark.parametrize("title", ["Почистить зубы", "Помыть руки"])

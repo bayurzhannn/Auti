@@ -35,7 +35,7 @@ from functools import lru_cache
 from io import BytesIO
 from PIL import Image
 import workspace
-from common import BASE_DIR, failure
+from common import BASE_DIR, failure, open_test
 
 STATIC = BASE_DIR / "static"
 ORIGIN = os.getenv("NEUROSTEP_ORIGIN", "").rstrip("/")
@@ -96,10 +96,6 @@ def text(data, key, limit=128):
     if not isinstance(value, str) or len(value) > limit:
         raise accounts.Problem("Проверьте заполнение полей.")
     return value
-
-
-def open_test():
-    return os.getenv("OPEN_TEST") == "true"
 
 
 def signed_out():

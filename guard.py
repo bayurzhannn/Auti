@@ -16,7 +16,7 @@ from argon2.exceptions import VerificationError, InvalidHashError
 from PIL import Image, ImageDraw, ImageFont
 
 import accounts
-from common import BASE_DIR
+from common import BASE_DIR, open_test
 
 VERSION = "2026-01"
 HASHER = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
@@ -111,9 +111,8 @@ def scan(raw):
     host = os.getenv("CLAMD_HOST")
     if b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in raw:
         raise ValueError("Файл заблокирован.")
-    if os.getenv("OPEN_TEST") == "true":
-        raise accounts.Problem("В тестовой версии загрузка фото и видео отключена.")
-    if not host and not os.getenv("NEUROSTEP_ORIGIN"):
+    # The free host has no room for clamd. The owner accepted unscanned photos there.
+    if not host and (open_test() or not os.getenv("NEUROSTEP_ORIGIN")):
         return
     try:
         if not host:

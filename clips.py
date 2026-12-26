@@ -8,9 +8,10 @@ from uuid import uuid4
 
 from PIL import Image, ImageOps, ImageStat, ImageChops
 
+import accounts
 import privacy
 import guard
-from common import atomic_write, failure
+from common import atomic_write, failure, open_test
 
 LIMIT = 6_000
 MAX_BYTES = 12_000_000
@@ -20,6 +21,8 @@ UNSAFE = "Слишком резкая смена света. Выберите с
 
 
 def _decode(payload):
+    if open_test():
+        raise accounts.Problem("В тестовой версии можно загружать только фото, без видео.")
     if not isinstance(payload, str) or len(payload) > 16_000_000:
         raise ValueError(INVALID)
     raw = base64.b64decode(payload, validate=True)

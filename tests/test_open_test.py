@@ -1,4 +1,4 @@
-"""The throwaway public version: automatic address, no photos, never mixed with the pilot."""
+"""The throwaway public version: automatic address, unscanned photos, never mixed with the pilot."""
 
 import base64
 import os
@@ -8,8 +8,11 @@ import sys
 import pytest
 
 import accounts
+import clips
 from common import BASE_DIR
+import photo_draft
 import reference
+import series
 
 
 def start(**extra):
@@ -38,7 +41,30 @@ def test_pilot_refuses_open_registration(tmp_path):
     assert pilot.returncode and "OPEN_TEST" in pilot.stderr
 
 
-def test_photos_are_not_accepted(monkeypatch):
-    monkeypatch.setenv("OPEN_TEST", "true")
-    with pytest.raises(accounts.Problem, match="тестовой версии"):
-        reference.read_photo(base64.b64encode(b"image").decode())
+def public(monkeypatch, trial):
+    monkeypatch.setenv("NEUROSTEP_ORIGIN", "https://trial.example")
+    monkeypatch.delenv("CLAMD_HOST", raising=False)
+    monkeypatch.setenv("OPEN_TEST", trial)
+
+
+def test_only_the_throwaway_site_takes_unscanned_photos(monkeypatch):
+    photo = base64.b64encode((series.ROOT / "sink.png").read_bytes()).decode()
+    public(monkeypatch, "true")
+    assert reference.read_photo(photo)
+    public(monkeypatch, "")
+    with pytest.raises(ValueError):
+        reference.read_photo(photo)
+
+
+def test_videos_are_not_accepted(monkeypatch):
+    public(monkeypatch, "true")
+    with pytest.raises(accounts.Problem, match="только фото"):
+        clips._decode(base64.b64encode(b"video").decode())
+
+
+def test_the_slow_free_server_gets_more_time(monkeypatch):
+    monkeypatch.setattr(photo_draft.time, "monotonic", lambda: 1000)
+    public(monkeypatch, "")
+    assert photo_draft.deadline(30) == 1030
+    public(monkeypatch, "true")
+    assert photo_draft.deadline(30) == 1300

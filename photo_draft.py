@@ -9,11 +9,16 @@ import privacy
 import room_photo
 import reference
 import series
-from common import failure
+from common import failure, open_test
 from validation import validate_task, validate_step
 
 PERSONAL = ("upload", "reference")
 SCALES = (82, 100, 118)
+
+
+def deadline(seconds):
+    """The free test server has a tenth of a processor, so the same work takes longer."""
+    return time.monotonic() + seconds * (10 if open_test() else 1)
 
 
 @dataclass
@@ -66,7 +71,7 @@ class Draft:
         self.local_only = self.local_only or local
         self.jobs["sheet"] = pool.submit(series.load, list(eligible), encoded, example, local=local)
         self.phase = "unpack"
-        self.until = time.monotonic() + 45
+        self.until = deadline(45)
 
     def set_photo(self, encoded, pool, *, checked_photo=None):
         self.cancel()
@@ -79,7 +84,7 @@ class Draft:
         else:
             self.jobs["analysis"] = pool.submit(reference.analyse, encoded)
         self.phase = "analysis"
-        self.until = time.monotonic() + 30
+        self.until = deadline(30)
 
     def begin(self, steps, event, pool, retry=False):
         eligible = self.targets(steps)
@@ -107,7 +112,7 @@ class Draft:
             eligible = {i: dict(s, model=self.teaching_model) if reference.card(s) == "teeth" else s
                         for i, s in eligible.items()}
         self.errors.clear()
-        self.until = time.monotonic() + (180 if mode == "cloud" else 45)
+        self.until = deadline(180 if mode == "cloud" else 45)
         self.consent = mode == "cloud" and event.get("consent") is True
         self.detailed = self.consent and event.get("detailed") is True
         if mode == "cloud":
